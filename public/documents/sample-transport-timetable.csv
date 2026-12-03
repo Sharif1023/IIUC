@@ -1,0 +1,8 @@
+Sample route,Passenger group,Service day,Departure UTC+06:00,Boarding point,Destination
+South Connector,Staff,Sunday through Thursday,08:05,Garden Junction,Campus Gate
+North Loop,Students,Sunday through Thursday,08:15,Meadow Gate,Campus Gate
+Library Shuttle,Faculty,Sunday through Thursday,08:35,Learning Commons,Campus Gate
+Library Shuttle,All riders,Special event,09:30,Learning Commons,Campus Gate
+North Loop,Students,Sunday through Thursday,16:10,Campus Gate,Meadow Gate
+Library Shuttle,Faculty,Sunday through Thursday,17:30,Campus Gate,Learning Commons
+South Connector,Staff,Sunday through Thursday,17:40,Campus Gate,Garden Junction

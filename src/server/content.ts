@@ -1,0 +1,27 @@
+import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { database } from "./db";
+import { content } from "./schema";
+export type { ContentItem } from "./schema";
+export async function listContent(filters: {kind?:string;section?:string;includeCompanions?:boolean} = {}) {
+  const conditions = [eq(content.published,true)];
+  if (filters.kind) conditions.push(eq(content.kind,filters.kind));
+  if (filters.section) conditions.push(sql`${content.meta}->>'section' = ${filters.section}`);
+  if (!filters.includeCompanions) conditions.push(ne(content.kind,"program-details"));
+  return (await database()).select().from(content).where(and(...conditions)).orderBy(asc(content.title));
+}
+
+export async function listHomepageContent() {
+  const kinds = ["notice","news","event","faculty","program","research","testimonial","partner"];
+  const slugs = ["learning-at-alderwick","community-design-showcase","vice-chancellors-message","our-university","spring-intake"];
+  const items = await (await database()).select({
+    id:content.id, slug:content.slug, kind:content.kind, title:content.title,
+    description:content.description, meta:content.meta,
+  }).from(content).where(and(eq(content.published,true),or(inArray(content.kind,kinds),inArray(content.slug,slugs),sql`${content.meta}->>'homepage' = 'true'`)))
+    .orderBy(asc(content.title));
+  const homepageKeys = ["section","titleBn","descriptionBn","category","date","featured","location","image","homepage"];
+  return items.map(item=>({...item,meta:Object.fromEntries(homepageKeys.flatMap(key=>item.meta[key]?[[key,item.meta[key]]]:[]))}));
+}
+export async function getContent(slug:string) {
+  const [item] = await (await database()).select().from(content).where(and(eq(content.published,true),eq(content.slug,slug))).limit(1);
+  return item || null;
+}

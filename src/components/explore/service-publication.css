@@ -1,0 +1,108 @@
+.srv-tool {
+  margin-top: 32px;
+  min-width: 0;
+}
+
+.srv-tool .ex-filters {
+  margin-block: 16px 12px;
+}
+
+.srv-tool .srv-count {
+  margin-bottom: 10px;
+  color: var(--ex-muted);
+  font-size: .9rem;
+}
+
+.srv-catalogue-results {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border-block-end: 1px solid var(--ex-line);
+}
+
+.srv-catalogue-results a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 8px;
+  border-block-start: 1px solid var(--ex-line);
+}
+
+.srv-catalogue-results a:hover {
+  background: var(--ex-paper);
+}
+
+.srv-catalogue-results small {
+  display: block;
+  color: var(--ex-muted);
+}
+
+.srv-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 10px;
+}
+
+.srv-stats > div {
+  padding: 12px;
+  background: var(--ex-paper);
+  border-top: 2px solid #b58a36;
+}
+
+.srv-stats dd {
+  margin: 4px 0 0;
+  font: 500 1.5rem var(--ex-serif);
+}
+
+.srv-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.srv-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: .9rem;
+}
+
+.srv-table thead {
+  background: var(--ex-paper);
+}
+
+.srv-table th,
+.srv-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ex-line);
+  vertical-align: top;
+}
+
+.srv-table th a {
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
+.srv-tool.ex-form-panel :is(select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid #a9b6aa;
+  border-radius: 3px;
+  background: #fff;
+  color: var(--ex-ink);
+  font: inherit;
+}
+
+.srv-tool textarea {
+  resize: vertical;
+}
+
+.srv-tool .srv-confirmation,
+.srv-tool .ex-empty {
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: var(--ex-paper);
+}

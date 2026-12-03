@@ -1,0 +1,5 @@
+.au-share-links { display:flex; gap:8px; align-items:center; }
+.au-share-links button { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; border:1px solid currentColor; border-radius:50%; color:inherit; background:transparent; cursor:pointer; }
+.au-share-links span { font:700 15px/1 Arial,sans-serif; }
+.au-share-links button:hover { background:rgba(128,128,128,.15); }
+.au-share-links button:focus-visible { outline:3px solid #b98a2b; outline-offset:3px; }

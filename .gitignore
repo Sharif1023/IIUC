@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.next-dev/
+.next-*/
+.data/
+data/
+.env*
+!.env.example
+*.tsbuildinfo
+*.log
+.npm-cache/
+.qa/

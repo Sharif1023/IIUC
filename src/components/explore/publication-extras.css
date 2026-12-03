@@ -1,0 +1,83 @@
+.ex-article-grid > article {
+  min-width: 0;
+}
+
+.p2-publication-section {
+  margin-block: 2rem;
+  min-width: 0;
+}
+
+.p2-publication-section h3 {
+  margin: 0 0 .65rem;
+  color: var(--pine);
+  font: 500 clamp(1.3rem,4vw,1.55rem)/1.25 var(--serif);
+}
+
+.p2-publication-section ul {
+  padding-inline-start: 1.3rem;
+}
+
+.p2-publication-section li {
+  padding-block: .25rem;
+}
+
+.p2-table-scroll {
+  max-width: 100%;
+  overflow: auto;
+  margin-block: 1rem;
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+}
+
+.p2-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .95rem;
+}
+
+.p2-table-scroll :is(th, td) {
+  padding: .7rem .85rem;
+  text-align: start;
+  vertical-align: top;
+  min-width: 7rem;
+}
+
+.p2-table-scroll tr + tr {
+  border-top: 1px solid var(--line);
+}
+
+.p2-table-scroll th {
+  background: var(--cream);
+  color: var(--pine);
+}
+
+.p2-publication-section .p2-resources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem .75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.p2-resource-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.6rem;
+  max-width: 100%;
+  padding: .5rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: .3rem;
+  color: var(--pine);
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+
+.p2-resource-link svg {
+  flex-shrink: 0;
+}
+
+.p2-resource-link:hover {
+  background: var(--cream);
+  text-decoration: underline;
+}
