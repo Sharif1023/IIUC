@@ -2,9 +2,9 @@
 
 **Integrated University Website and Enterprise Resource Planning System**
 
-**Phase 1 and Phase 2 complete · 3 December 2026**
+**Phase 3 follow-up verification in progress · 4 December 2026**
 
-**Phase 3 implementation in progress.** The Phase 1 and Phase 2 release results below describe the earlier baseline. Their comprehensive audit remains open.
+The Phase 1 and Phase 2 demo release results below describe the earlier baseline. Their separate comprehensive audit remains open.
 
 The repository started empty. The foundation uses Next.js, TypeScript, Node.js, PostgreSQL and Drizzle as a modular monolith. Alderwick University and its seed publications are editable demonstration material. Directory statistics count currently published records.
 
@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Open [the university homepage](http://localhost:3000), [the application entry](http://localhost:3000/apply) or [the portal](http://localhost:3000/portal). First access initializes the database and sample catalog. The default development server saves records in `.data/university`. Run a single Node server against this embedded directory.
+Open [the university homepage](http://localhost:3000), [the application entry](http://localhost:3000/apply), [the portal](http://localhost:3000/portal), or [the administration console](http://localhost:3000/administration). First access initializes the database and sample catalog. The default development server saves records in `.data/university`. Run a single Node server against this embedded directory.
 
 The portal login page supplies labeled sample identities for all ten roles when demo mode is enabled. In an isolated demonstration, use different browser profiles or sign out between roles to follow an application from submission to review. Public account creation always grants the applicant role.
 
@@ -42,14 +42,35 @@ The portal login page supplies labeled sample identities for all ten roles when 
 | Researcher or library visitor | Browse journal and conference details, download conference material and filter the public library catalogue |
 | Job applicant | Select an open sample vacancy and save a recruitment application through a separate public intake |
 | Public service visitor | Filter the news, notices and events archives, consult transport times, verify a sample certificate and browse the campus map |
+| Authorized administrator | Open live metrics, update branding, languages, navigation, homepage sections and settings, or inspect audit events and login history |
+| Editorial team | Draft and preview rich-text content, submit it for review, approve and publish or schedule it. A new draft preserves the active public revision |
+| Media manager | Upload optimized images and PDFs, add video links, reuse or replace an asset and archive unused files |
+| Identity administrator | Provision accounts, assign roles, manage account status and permission grants, and review sign-in outcomes |
+
+## Phase 3 foundation
+
+- Additive migrations preserve original account IDs, sessions, publication slugs and application records. Institutional and academic relations reference the existing catalog. The ERP schema prepares enrollment, attendance, examinations, results, finance, staffing, library, inventory, hostel and transport data for later business workflows.
+- The console uses persisted database metrics and server-enforced permission checks. The public settings response excludes internal mail and notification controls.
+- Account protection includes password resets, configured email verification, account suspension, login history and optional authenticator MFA. An HTTPS mail adapter and an encryption key are deployment settings. See `.env.example`.
+- The editorial workflow retains revision authors, review decisions and publication history. Scheduled releases and expiries take effect on the first affected read. Managed files become publicly accessible through a published revision or an explicit public branding or homepage reference.
 
 ## Phase 2 content and publishing
 
 The public website now provides dedicated academic, institutional, operational and publication routes. The database initializer adds Phase 2 publications by slug. Editorial changes to existing Phase 1 records survive the upgrade. Programs retain their original application identifiers and public URLs.
 
-Public bodies and section metadata use the existing content and publishing tables. The current CMS can edit those values as JSON. The [architecture](SYSTEM_ARCHITECTURE.md) describes metadata conventions for the Phase 3 editor. Publication examples identify fictional records and describe gaps where verified institutional material would be required.
+The Phase 3 CMS edits the same public records through content templates, structured metadata fields and a rich-text editor. Publication examples identify fictional records and describe gaps where verified institutional material would be required. See the [system architecture](SYSTEM_ARCHITECTURE.md) for metadata conventions.
 
 ## Verification
+
+### Phase 3 release
+
+The results below record the previous release build. A follow-up review found gaps in homepage section creation and deletion, applicant role changes, rich formatting on academic pages and normalized study-plan updates. The release checks are being repeated against the fixes. Live institutional email remains a deployment check.
+
+- ESLint, TypeScript and the optimized Next.js production build passed.
+- Ten administration, CMS and media checks passed on the embedded PostgreSQL upgrade, a fresh standalone PostgreSQL 19 database and a standalone PostgreSQL 19 upgrade from Phase 2. All seven migrations applied. The upgrade preserved prior IDs, a legacy session and password, published and draft visibility, newsletter subscribers and certificates.
+- Four strict identity API checks passed for verification, one-time reset and session revocation, account provisioning and suspension, and the authenticator challenge and replay. Chromium verified registration, email confirmation and password reset at a 390 px mobile viewport. Tests used an isolated demo delivery adapter. Institutional email delivery requires the HTTPS mail configuration and a deployment check.
+- Five legacy smoke checks, four backend regression checks and four public test groups passed. The public crawler checked 566 page URLs and 23 linked assets.
+- Chromium passed the public and portal audit over 105 page and viewport combinations. Two administration journeys verified access control, mobile navigation, settings updates on the public site, editorial review, publishing and media.
 
 ### Phase 2 release
 
@@ -68,6 +89,8 @@ Public bodies and section metadata use the existing content and publishing table
 
 - To repeat static checks use `npm run lint`, `npm run typecheck` and `npm run build`. For runtime tests, start a separate instance with a disposable `PGLITE_DATA_DIR` or separate PostgreSQL database and enable demo accounts. Set `ALLOW_DEMO_SMOKE=1` and `TEST_BASE_URL` to that instance, then run `npm run test:smoke`. The suite writes demonstration records.
 - Run `npm run test:public` against a running app to verify published URLs and public services. With `ALLOW_DEMO_SMOKE=1`, it also writes a sample recruitment application.
+- Run `npm run test:phase3`, `npm run test:browser`, and `node --test tests/administration-browser.mjs` with `ALLOW_DEMO_SMOKE=1`. For the backend checks, run `node --experimental-strip-types --test tests/backend-audit.mjs`.
+- Use a separate embedded demo instance for strict identity tests. Set `DEMO_ACCOUNTS=true`, `AUTH_DEMO_DELIVERY=true`, `AUTH_REQUIRE_EMAIL_VERIFICATION=true` and a fresh `AUTH_MFA_KEY`. On the test runner set `ALLOW_PHASE3_IDENTITY_TESTS=1` and point `TEST_BASE_URL` at that server. Run `node --test tests/phase3-identity.mjs tests/phase3-identity-browser.mjs`.
 
 ## Scope and handover
 

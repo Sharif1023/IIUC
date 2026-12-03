@@ -1,12 +1,16 @@
 # Implementation checklist
 
-## Phase 3 database and administration
+## Phase 3 database, authentication, CMS and administration
 
-- [ ] Verify the additive institutional, academic and ERP foundation schema on embedded and standalone PostgreSQL.
-- [ ] Verify live dashboard totals, settings, navigation, homepage controls and audit log in the administration console.
-- [ ] Complete and verify authentication extensions, identity administration and granular permission enforcement.
-- [ ] Complete and verify publishing workflows, version history, scheduling, previews and media management.
-- [ ] Rerun public, ERP and browser regression suites against the current production build.
+- [ ] Reverify additive identity, institutional, academic, publishing and ERP foundation migrations on embedded and standalone PostgreSQL, including study-plan updates and preservation of existing sessions.
+- [ ] Reverify registration, email verification, password reset, session revocation, account status, login history and optional authenticator MFA. Exercise the configured mail webhook in isolation and distinguish live delivery.
+- [ ] Reverify permission grants, assignment changes, protected resources and ownership checks, including applicant workspace access after reassignment.
+- [x] Verify live dashboard totals, scoped admissions and finance, audit activity, notifications and quick actions in the administration console.
+- [ ] Reverify homepage section creation and deletion, structured website content operations and rich-text rendering on dedicated academic pages.
+- [x] Verify rich text, draft review, approval, scheduling, expiry, previews, change history, attribution and atomic bulk actions.
+- [x] Verify validated image and PDF uploads, image optimization, alt text, categories, preview, replacement, reuse and linked-asset protections. Support external video links.
+- [x] Verify branding, languages, contact, navigation, footer, homepage, email and notification settings, user management, permissions and audit logs.
+- [ ] Verify public settings and publication visibility exclude private data. Rerun public, portal, admissions and administration regression suites on the corrected production build.
 
 ## Phase 2 public website
 
@@ -84,4 +88,4 @@
 - [x] Reproducible role-isolation and workflow smoke suite. The status document records verification results and run instructions.
 - [x] Lint, TypeScript, production build, public route checks, and desktop and mobile browser checks passed.
 
-Phase 3 CMS authoring and specialist ERP modules are listed in the [development roadmap](DEVELOPMENT_ROADMAP.md).
+Later specialist ERP modules are listed in the [development roadmap](DEVELOPMENT_ROADMAP.md).

@@ -1,13 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
-import { defaultHomepage, defaultNavigation, defaultSettings, homepageLabels, publicImageSource,
+import { asc, eq, inArray } from "drizzle-orm";
+import { defaultHomepage, defaultNavigation, defaultSettings, homepageImageAllowed, isCustomHomepageKey,
+  isDefaultHomepageKey, maxHomepageSections, publicImageSource,
   publicSettings, type HomepageCopy, type HomepageSection, type NavigationLink, type NavigationMenu, type SiteSettings } from "@/content/site-settings";
 import { database } from "./db";
 import { field, HttpError } from "./http";
 import { audit } from "./schema";
+import { mediaReference } from "@/content/editorial";
+import { mediaFiles } from "./schema-content";
 import { homepageSections, navigationItems, universitySettings, websiteSettings } from "./schema-institution";
 
 const configurationId="32d7fddf-4a37-4f44-8c5f-845cfc551ffd";
+type SiteDb=Pick<Awaited<ReturnType<typeof database>>,"select">;
+type SiteTransaction=Parameters<Parameters<Awaited<ReturnType<typeof database>>["transaction"]>[0]>[0];
 const identityFields:ReadonlySet<string> = new Set([
   "name","nameBn","contactEmail","contactPhone","address","emailFrom","notificationsEnabled","maintenanceMessage",
 ]);
@@ -60,8 +65,8 @@ function mergedSettings(institution:Partial<SiteSettings>|undefined,website:Part
   return Object.fromEntries(keys.map(key=>[key,institution?.[key]??website?.[key]??defaultSettings[key]])) as SiteSettings;
 }
 
-export async function getSettings():Promise<SiteSettings> {
-  const db=await database();
+export async function getSettings(reader?:SiteDb):Promise<SiteSettings> {
+  const db=reader||await database();
   const [institution,website]=await Promise.all([
     db.select().from(universitySettings).where(eq(universitySettings.id,configurationId)),
     db.select().from(websiteSettings).where(eq(websiteSettings.id,configurationId)),
@@ -76,6 +81,7 @@ export async function updateSettings(actorId:string, input:RecordInput) {
     const [website]=await tx.select().from(websiteSettings).where(eq(websiteSettings.id,configurationId)).for("update");
     const combined={...mergedSettings(institution.value,website.value),...update};
     if (!combined.enabledLanguages.includes(combined.defaultLanguage)) throw new HttpError(400,"The default language must be enabled.");
+    if (update.logoUrl) await assertManagedImage(tx,update.logoUrl);
     const internal=Object.fromEntries(Object.entries(combined).filter(([key])=>identityFields.has(key)));
     const external=Object.fromEntries(Object.entries(combined).filter(([key])=>!identityFields.has(key)));
     await tx.update(universitySettings).set({value:internal,updatedAt:new Date()}).where(eq(universitySettings.id,configurationId));
@@ -137,21 +143,33 @@ export async function updateNavigation(actorId:string,input:unknown) {
   return menus;
 }
 
-export async function getHomepage():Promise<HomepageSection[]> {
-  const rows=await (await database()).select().from(homepageSections).orderBy(asc(homepageSections.position));
+export async function getHomepage(reader?:SiteDb):Promise<HomepageSection[]> {
+  const rows=await (reader||await database()).select().from(homepageSections).orderBy(asc(homepageSections.position));
   const saved=new Map(rows.map(row=>[row.key,row]));
-  return defaultHomepage.map(fallback=>{
+  const builtIn=defaultHomepage.map(fallback=>{
     const row=saved.get(fallback.key);
     return row?{...row.copy,key:fallback.key,visible:row.visible,position:row.position}:fallback;
-  }).sort((a,b)=>a.position-b.position);
+  });
+  const custom=rows.flatMap(({key,visible,position,copy}):HomepageSection[] =>
+    isCustomHomepageKey(key) ? [{...copy,key,visible,position}] : []);
+  return [...builtIn,...custom].sort((a,b)=>a.position-b.position);
 }
-export async function updateHomepage(actorId:string,input:unknown) {
-  if (!Array.isArray(input)||!input.length||input.length>defaultHomepage.length) throw new HttpError(400,"Provide homepage sections to update.");
-  const seen=new Set<string>();
+export async function updateHomepage(actorId:string,input:unknown,remove:unknown) {
+  if (!Array.isArray(input) || input.length > maxHomepageSections || !Array.isArray(remove) || remove.length > maxHomepageSections) {
+    throw new HttpError(400,"Provide the homepage sections to update or remove.");
+  }
+  const removed=new Set(remove.map(key=>{
+    if (typeof key !== "string" || !isCustomHomepageKey(key)) throw new HttpError(400,"Only custom homepage sections can be removed.");
+    return key;
+  }));
+  if (!input.length && !removed.size) throw new HttpError(400,"Provide the homepage sections to update or remove.");
+  const seen=new Set<string>(removed);
   const values=input.map(raw=>{
-    const row=object(raw),key=field(row,"key",60) as HomepageSection["key"];
-    if (!Object.hasOwn(homepageLabels,key)||seen.has(key)) throw new HttpError(400,"Each homepage section needs a valid unique key.");
-    if (typeof row.visible!=="boolean"||typeof row.position!=="number"||!Number.isInteger(row.position)||row.position<0||row.position>=defaultHomepage.length) {
+    const row=object(raw),key=field(row,"key",60);
+    if ((!isDefaultHomepageKey(key) && !isCustomHomepageKey(key)) || seen.has(key)) {
+      throw new HttpError(400,"Each homepage section needs a valid unique key.");
+    }
+    if (typeof row.visible!=="boolean"||typeof row.position!=="number"||!Number.isInteger(row.position)||row.position<0||row.position>=maxHomepageSections) {
       throw new HttpError(400,"Choose a visibility and valid order for each section.");
     }
     seen.add(key);
@@ -159,32 +177,51 @@ export async function updateHomepage(actorId:string,input:unknown) {
     for (const name of ["heading","headingBn","description","descriptionBn","imageUrl","imageAlt"] as const) {
       if (!Object.hasOwn(row,name)) continue;
       const value=field(row,name,name.startsWith("description")?500:200,0);
-      if (name==="imageUrl" && value && !publicImageSource(value)) throw new HttpError(400,"Choose a local image or an uploaded media URL.");
+      if (name==="imageUrl" && value && (!homepageImageAllowed(key)||!publicImageSource(value))) throw new HttpError(400,"Choose a supported homepage image location.");
       copy[name]=value;
     }
     return {key,visible:row.visible,position:row.position,copy};
   });
-  await (await database()).transaction(async tx=>{
+  return (await database()).transaction(async tx=>{
     await tx.select({id:websiteSettings.id}).from(websiteSettings).where(eq(websiteSettings.id,configurationId)).for("update");
-    const current=await tx.select().from(homepageSections);
-    const positions=new Map(defaultHomepage.map(section=>[section.key,section.position]));
-    for (const section of current) if (Object.hasOwn(homepageLabels,section.key)) positions.set(section.key as HomepageSection["key"],section.position);
+    const current=await getHomepage(tx);
+    const saved=new Map(current.map(section=>[section.key,section]));
+    const positions=new Map(current.map(section=>[section.key,section.position]));
+    for (const key of removed) positions.delete(key);
     for (const section of values) positions.set(section.key,section.position);
     if (new Set(positions.values()).size!==positions.size) throw new HttpError(400,"Each homepage section requires its own position.");
+    if (removed.size) await tx.delete(homepageSections).where(inArray(homepageSections.key,[...removed]));
     for (const row of values) {
-      const prior=current.find(section=>section.key===row.key)?.copy;
-      const copy={...prior,...row.copy};
+      if (row.copy.imageUrl) await assertManagedImage(tx,row.copy.imageUrl);
+      const {heading,headingBn,description,descriptionBn,imageUrl,imageAlt}=saved.get(row.key) ?? {};
+      const copy={heading,headingBn,description,descriptionBn,imageUrl,imageAlt,...row.copy};
+      if (isCustomHomepageKey(row.key) && !copy.heading) throw new HttpError(400,"Enter a heading for each custom homepage section.");
       await tx.insert(homepageSections).values({...row,copy}).onConflictDoUpdate({
         target:homepageSections.key,set:{visible:row.visible,position:row.position,copy},
       });
     }
     await tx.insert(audit).values({id:randomUUID(),actorId,action:"homepage.update",resourceId:configurationId});
+    return getHomepage(tx);
   });
-  return getHomepage();
 }
 
 export async function getPublicSite() {
   const [settings,menus,homepage]=await Promise.all([getSettings(),getNavigation(),getHomepage()]);
-  return {settings:publicSettings(settings),menus,homepage};
+  return {settings:publicSettings(settings),menus,homepage:homepage.map(section=>section.visible?section:{
+    key:section.key,visible:false,position:section.position,
+  })};
+}
+
+async function assertManagedImage(tx:SiteTransaction,url:string) {
+  const id=mediaReference(url);
+  if (!id) return;
+  const [media]=await tx.select({type:mediaFiles.type,deleted:mediaFiles.deleted}).from(mediaFiles).where(eq(mediaFiles.id,id)).for("share");
+  if (!media||media.deleted||media.type!=="image") throw new HttpError(400,"Choose an active image in the media library.");
+}
+
+export async function isPublicSiteMedia(id:string,reader?:SiteDb) {
+  const [settings,sections]=await Promise.all([getSettings(reader),getHomepage(reader)]);
+  return mediaReference(settings.logoUrl)===id || sections.some(section=>
+    section.visible&&homepageImageAllowed(section.key)&&mediaReference(section.imageUrl)===id);
 }
 

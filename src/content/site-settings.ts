@@ -68,12 +68,28 @@ export const homepageLabels = {
   about:"University introduction",news:"News and events",academic:"Faculties and research",
   campus:"Campus experience",editorial:"Additional published features",admissions:"Admissions call to action",
 } as const;
+export type DefaultHomepageKey = keyof typeof homepageLabels;
+export type CustomHomepageKey = `custom-${string}`;
+export const maxHomepageSections = 24;
+
+export function isDefaultHomepageKey(key: string): key is DefaultHomepageKey {
+  return Object.hasOwn(homepageLabels,key);
+}
+
+export function isCustomHomepageKey(key: string): key is CustomHomepageKey {
+  return /^custom-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(key);
+}
+
+export function homepageImageAllowed(key: string) {
+  return isCustomHomepageKey(key) || key === "hero" || key === "about" || key === "campus";
+}
+
 export type HomepageCopy = {
   heading?:string; headingBn?:string; description?:string; descriptionBn?:string;
   imageUrl?:string; imageAlt?:string;
 };
-export type HomepageSection = HomepageCopy & { key:keyof typeof homepageLabels; visible:boolean; position:number };
-export const defaultHomepage:HomepageSection[] = (Object.keys(homepageLabels) as HomepageSection["key"][])
+export type HomepageSection = HomepageCopy & { key:DefaultHomepageKey|CustomHomepageKey; visible:boolean; position:number };
+export const defaultHomepage:HomepageSection[] = (Object.keys(homepageLabels) as DefaultHomepageKey[])
   .map((key,position)=>({ key,visible:true,position }));
 
 export type PublicSiteSettings = Omit<SiteSettings,"emailFrom"|"notificationsEnabled">;

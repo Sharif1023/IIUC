@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowUpRight, Download } from "lucide-react";
 import { useLanguage } from "@/components/public/Language";
+import { mediaReference } from "@/content/editorial";
 import "./publication-extras.css";
 
 type RecordValue = Record<string, unknown>;
@@ -60,6 +61,29 @@ function paragraphs(text: string) {
   return text.split(/\n\s*\n/).filter(Boolean);
 }
 
+export function PublicationBody({body,meta,fallback}:{body:string;meta:Record<string,string>;fallback?:readonly [string,string]}) {
+  const {language,t}=useLanguage();
+  const translated=language==="bn"?meta.bodyBn:undefined;
+  const rich=translated?[]:records(meta.richText);
+  if (!rich.length) {
+    const text=translated || body || (fallback ? t(...fallback) : "");
+    return <>{paragraphs(text).map((paragraph,index)=><p key={index}
+      lang={language==="bn"&&!translated&&body?"en":undefined}>{paragraph}</p>)}</>;
+  }
+  return <div lang={language==="bn"?"en":undefined}>{rich.map((block,index)=>{
+    const text=copy(block.text);
+    const items=strings(block.items);
+    switch(block.type){
+      case "heading":return text?<h3 key={index}>{text}</h3>:null;
+      case "quote":return text?<blockquote key={index}>{text}</blockquote>:null;
+      case "bulleted-list":return items.length>0?<ul key={index}>{items.map((item,i)=><li key={i}>{item}</li>)}</ul>:null;
+      case "ordered-list":return items.length>0?<ol key={index}>{items.map((item,i)=><li key={i}>{item}</li>)}</ol>:null;
+      case "paragraph":return text?<p key={index}>{text}</p>:null;
+      default:return null;
+    }
+  })}</div>;
+}
+
 export function PublicationExtras({ meta }: { meta: Record<string, string> }) {
   const { t } = useLanguage();
   const media = readJson(meta.media);
@@ -75,10 +99,12 @@ export function PublicationExtras({ meta }: { meta: Record<string, string> }) {
     return href && label ? [{ href, label }] : [];
   });
   const downloads = records(meta.downloads).flatMap(file => {
-    const href = localAsset(file.href, "documents");
+    const reference=copy(file.href);
+    const href = localAsset(reference,"documents") || (mediaReference(reference)?reference:"");
     const label = t(copy(file.label), copy(file.labelBn) || copy(file.label));
     return href && label ? [{ href, label }] : [];
   });
+  const linkedVideo=linkTarget(meta.videoUrl);
 
   return <>
     {sections.map((section, index) => {
@@ -115,6 +141,10 @@ export function PublicationExtras({ meta }: { meta: Record<string, string> }) {
         <a href={video} download className="p2-resource-link"><Download size={17} />{t("Download video", "ভিডিও ডাউনলোড করুন")}</a>
       </section>
     )}
+    {linkedVideo&&linkedVideo.startsWith("https://")&&!video&&<section className="p2-publication-section">
+      <h3>{t("Video","ভিডিও")}</h3>
+      <a className="p2-resource-link" href={linkedVideo} target="_blank" rel="noreferrer">{t("Watch video","ভিডিও দেখুন")}<ArrowUpRight size={17} aria-hidden/></a>
+    </section>}
     {downloads.length > 0 && (
       <section className="p2-publication-section">
         <h3>{t("Downloads", "ডাউনলোড")}</h3>

@@ -7,7 +7,9 @@ import type { PublicSeedItem } from "@/content/public-seed";
 import { useLanguage } from "@/components/public/Language";
 import { ShareLinks } from "@/components/public/ShareLinks";
 import { academicHref, academicLinks } from "@/components/academics/catalog";
-import { PublicationExtras } from "./PublicationExtras";
+import { PublicationBody, PublicationExtras } from "./PublicationExtras";
+import { publicImageSource } from "@/content/site-settings";
+import { mediaReference } from "@/content/editorial";
 import { sections, type SectionKey } from "./sections";
 
 const sectionKeys = Object.keys(sections) as SectionKey[];
@@ -95,16 +97,16 @@ export function Publication({section,item,children}:{section:SectionKey;item:Pub
   const { t,language }=useLanguage();
   const title=t(item.title,item.meta.titleBn || item.title);
   const facts=[["Award","ডিগ্রি",item.meta.award],["Study level","শিক্ষার স্তর",item.meta.level],["Duration","সময়কাল",item.meta.duration],["Faculty","অনুষদ",item.meta.faculty]].filter(f=>f[2]);
-  const image = /^\/images\/[\w.-]+$/.test(item.meta.image || "") ? item.meta.image : undefined;
+  const image = publicImageSource(item.meta.image);
   const richAcademic = section === "academics" && Object.hasOwn(academicLinks,item.kind) ? academicHref(item) : undefined;
   const links = section === "contact" ? [["/apply", "Apply online", "অনলাইনে আবেদন"],["/portal", "Open the portal", "পোর্টাল খুলুন"],["/explore/admissions/application-guide", "Application guide", "আবেদনের নির্দেশিকা"]]
     : [["/explore/"+section,sections[section][0],sections[section][1]],["/explore","University directory","বিশ্ববিদ্যালয় নির্দেশিকা"]];
   return <main id="main-content" className="ex-main"><header className="ex-story-head"><div className="ex-width"><Crumbs section={section} current={title} /><div className="ex-eyebrow"><i/>{item.meta.category || item.kind}</div><h1>{title}</h1><p>{t(item.description,item.meta.descriptionBn || item.description)}</p>
     {(item.meta.date || item.meta.time || item.meta.location) && <div className="ex-story-meta">{item.meta.date && <span><CalendarDays size={15}/>{formatPublicationDate(item.meta.date,language)}</span>}{item.meta.time && <span><Clock3 size={15}/>{item.meta.time}</span>}{item.meta.location && <span><MapPin size={15}/>{item.meta.location}</span>}</div>}
   </div></header><div className="ex-width ex-article-grid"><article>
-    {item.meta.gallery === "video" ? <video controls preload="metadata" poster="/images/campus.webp" className="ex-story-video" aria-label={title}><source src="/images/campus-film.mp4" type="video/mp4"/><track kind="captions" src="/images/campus-film.vtt" srcLang="en" label="English" default/></video> : item.meta.gallery ? <PhotoViewer tour={item.meta.gallery==="tour"} /> : image && <div className="ex-story-photo"><Image src={image} alt="" fill sizes="(max-width: 800px) 100vw, 60vw" /></div>}
+    {item.meta.gallery === "video" ? <video controls preload="metadata" poster="/images/campus.webp" className="ex-story-video" aria-label={title}><source src="/images/campus-film.mp4" type="video/mp4"/><track kind="captions" src="/images/campus-film.vtt" srcLang="en" label="English" default/></video> : item.meta.gallery ? <PhotoViewer tour={item.meta.gallery==="tour"} /> : image && <div className="ex-story-photo"><Image src={image} alt={item.meta.imageAlt||""} unoptimized={Boolean(mediaReference(image))} fill sizes="(max-width: 800px) 100vw, 60vw" /></div>}
     <h2>{item.kind==="program" ? t("Program overview","প্রোগ্রামের পরিচিতি") : t("Overview","পরিচিতি")}</h2>
-    {t(item.body,item.meta.bodyBn || item.body).split(/\n\s*\n/).map((p,i)=><p key={i} lang={language === "bn" && !item.meta.bodyBn ? "en" : undefined}>{p}</p>)}
+    <PublicationBody body={item.body} meta={item.meta}/>
     <PublicationExtras meta={item.meta}/>
     {children}
     {item.meta.attachment === "true" && <a className="ex-text-link" href={"/api/content/"+item.slug+"/document"} download><Download size={17}/>{t("Download publication","প্রকাশনা ডাউনলোড করুন")}</a>}

@@ -19,7 +19,7 @@ function ApplicationEditor({ item, program, onClose, onSaved }: { item?: Applica
     if (status === "submitted" && statement.trim().length < 10) { setError("Write at least 10 characters in your statement before submitting."); return; }
     setBusy(true);
     try {
-      await api(item ? `/api/applications/${item.id}` : "/api/applications", item ? "PATCH" : "POST", { programSlug: slug, statement, status });
+      await api(item ? `/api/applications/${item.id}?scope=own` : "/api/applications", item ? "PATCH" : "POST", { programSlug: slug, statement, status });
       onSaved(status === "draft" ? "Your draft has been saved." : "Your application has been submitted for review.");
     } catch (issue) { setError(errorMessage(issue)); }
     finally { setBusy(false); }
@@ -44,7 +44,7 @@ function ApplicationDetails({ item, review, onClose, onSaved }: { item: Applicat
     if (!decision) return;
     setBusy(true);
     setError("");
-    try { await api(`/api/applications/${item.id}`, "PATCH", { status: decision }); onSaved(`Application ${decision}.`); }
+    try { await api(`/api/applications/${item.id}?scope=review`, "PATCH", { status: decision }); onSaved(`Application ${decision}.`); }
     catch (issue) { setError(errorMessage(issue)); }
     finally { setBusy(false); }
   }
@@ -57,8 +57,8 @@ function ApplicationDetails({ item, review, onClose, onSaved }: { item: Applicat
     <Feedback error>{error}</Feedback>
   </Modal>;
 }
-export function Applications({ review = false, initialProgram, initialDraft }: { review?: boolean; initialProgram?: string; initialDraft?: string }) {
-  const resource = useResource<{ items: Application[] }>("/api/applications");
+export function Applications({ review = false, canDecide = false, initialProgram, initialDraft }: { review?: boolean; canDecide?:boolean; initialProgram?: string; initialDraft?: string }) {
+  const resource = useResource<{ items: Application[] }>(`/api/applications?scope=${review ? "review" : "own"}`);
   const [text, setText] = useState("");
   const [status, setStatus] = useState("");
   const [edit, setEdit] = useState<Application | "new" | null>(initialProgram && !initialDraft && !review ? "new" : null);
@@ -71,7 +71,7 @@ export function Applications({ review = false, initialProgram, initialDraft }: {
   function closeEditor() { setEdit(null); setRequestedDraft(undefined); }
   function saved(value: string) { closeEditor(); setOpen(null); setMessage(value); resource.refresh(); }
   return <>
-    <Title heading={review ? "Application review" : "My applications"} text={review ? "Review submitted applications and record an admissions decision." : "Prepare an application and follow its progress."} action={!review && <Button onClick={() => { setMessage(""); setEdit("new"); }}><Plus size={16}/> New application</Button>}/>
+    <Title heading={review ? "Application review" : "My applications"} text={review ? (canDecide?"Review submitted applications and record an admissions decision.":"Browse submitted admissions applications.") : "Prepare an application and follow its progress."} action={!review && <Button onClick={() => { setMessage(""); setEdit("new"); }}><Plus size={16}/> New application</Button>}/>
     <Feedback>{message}</Feedback>
     {requestedDraft && resource.data && !linkedDraft && <Feedback error>This draft is unavailable for editing. Choose a record below.</Feedback>}
     <Panel title={review ? "Admissions records" : "Application records"}>
@@ -84,6 +84,6 @@ export function Applications({ review = false, initialProgram, initialDraft }: {
       ] }))}/> : <Empty icon={FileText} title={text || status ? "No matching applications" : "No applications yet"} text={text || status ? "Try a different search or status." : review ? "Submitted applications will appear here for review." : "Choose New application to get started."}/>)}
     </Panel>
     {selectedEdit && <ApplicationEditor item={selectedEdit === "new" ? undefined : selectedEdit} program={initialProgram} onClose={closeEditor} onSaved={saved}/>}
-    {open && <ApplicationDetails item={open} review={review} onClose={() => setOpen(null)} onSaved={saved}/>}
+    {open && <ApplicationDetails item={open} review={review&&canDecide} onClose={() => setOpen(null)} onSaved={saved}/>}
   </>;
 }

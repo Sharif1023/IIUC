@@ -1,9 +1,10 @@
 "use client";
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {ArrowUpRight, BookOpen, Building2, ClipboardCheck, FileText, Image as ImageIcon, LayoutDashboard, Link2, LogOut, Menu, Settings2, Shield, UsersRound, X} from "lucide-react";
 import { api, errorMessage, useResource } from "@/components/portal/api";
+import { useSiteConfig } from "@/components/public/SiteConfig";
 import { consolePath, consoleViews, hasPermission, type ConsoleUser, type ConsoleView } from "./model";
 import { Feedback, Heading, ResourceState } from "./primitives";
 import { Dashboard, type DashboardData } from "./Dashboard";
@@ -19,10 +20,12 @@ const icons = {
 const groups = ["Workspace", "Publishing", "Administration"] as const;
 
 export function Administration({view,create=false}: {view: ConsoleView;create?: boolean}) {
+  const {settings}=useSiteConfig();
   const session = useResource<{user: ConsoleUser | null}>("/api/auth/me");
   const legacyUser = session.data?.user?.role === "superadmin" && !session.data.user.permissions;
   const legacy = useResource<DashboardData>(legacyUser ? "/api/administration/dashboard" : null);
   const [drawer, setDrawer] = useState(false);
+  const drawerButton=useRef<HTMLButtonElement>(null);
   const [error, setError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const {refresh} = session;
@@ -46,7 +49,7 @@ export function Administration({view,create=false}: {view: ConsoleView;create?: 
   const user = account && { ...account, permissions:account.permissions || legacy.data?.permissions };
   if (!user) return <main className="ad-shell ad-entry">
     <div className="ad-entry-panel">
-      <Image src="/crest.svg" alt="" width={58} height={58}/>
+      <Image src={settings.logoUrl} alt="" width={58} height={58} unoptimized/>
       <Heading title="University administration"/>
       <ResourceState {...session} retry={refresh}/>
       {!session.loading && !session.error && <>
@@ -80,10 +83,14 @@ export function Administration({view,create=false}: {view: ConsoleView;create?: 
   const permitted = hasPermission(user, consoleViews[view].permission);
   const selected = view === "overview" && !permitted ? available[0][0] : view;
   const selectedPermitted = hasPermission(user, consoleViews[selected].permission);
-  return <div className="ad-shell" onKeyDown={event => { if (event.key === "Escape") setDrawer(false); }}>
+  return <div className="ad-shell" onKeyDown={event => {
+    if (event.defaultPrevented || event.key!=="Escape" || !drawer) return;
+    setDrawer(false);
+    drawerButton.current?.focus();
+  }}>
     <a href="#ad-main" className="ad-skip">Skip to content</a>
     <aside id="ad-sidebar" className={"ad-sidebar" + (drawer ? " ad-sidebar-open" : "")}>
-      <header className="ad-brand"><Image src="/crest.svg" alt="" width={38} height={38}/><span><strong>Alderwick</strong><small>University administration</small></span></header>
+      <header className="ad-brand"><Image src={settings.logoUrl} alt="" width={38} height={38} unoptimized/><span><strong>{settings.name}</strong><small>Administration</small></span></header>
       <nav aria-label="Administration navigation">
         {groups.map(group => {
           const links = available.filter(([, config]) => config.group === group);
@@ -98,7 +105,7 @@ export function Administration({view,create=false}: {view: ConsoleView;create?: 
     </aside>
     <div className="ad-workspace">
       <header className="ad-topbar">
-        <button type="button" className="ad-icon ad-drawer" aria-controls="ad-sidebar" aria-label={drawer ? "Close administration navigation" : "Open administration navigation"} aria-expanded={drawer} onClick={() => setDrawer(value => !value)}>{drawer ? <X size={20}/> : <Menu size={20}/>}</button>
+        <button ref={drawerButton} type="button" className="ad-icon ad-drawer" aria-controls="ad-sidebar" aria-label={drawer ? "Close administration navigation" : "Open administration navigation"} aria-expanded={drawer} onClick={() => setDrawer(value => !value)}>{drawer ? <X size={20}/> : <Menu size={20}/>}</button>
         <div className="ad-crumb"><Link href="/administration">Administration</Link><span aria-hidden="true">/</span><span>{consoleViews[selected].label}</span></div>
         <div className="ad-account"><span>{user.name}</span><button type="button" className="ad-button ad-secondary" onClick={signOut} disabled={signingOut}><LogOut size={16}/> {signingOut ? "Signing out…" : "Sign out"}</button></div>
       </header>

@@ -10,7 +10,7 @@ type Params = { params:Promise<{slug:string}> };
 export async function generateMetadata({params}:Params) {
   const {slug} = await params;
   const item = await readProgram(slug);
-  if (item) return {title:item.title,description:item.description};
+  if (item) return publicMetadata(item);
   return isTrack(slug) ? {title:programTracks[slug][0]} : {};
 }
 
@@ -21,3 +21,4 @@ export default async function Page({params,searchParams}:Params & {searchParams:
   if (isTrack(slug)) return renderDirectory("programs",await searchParams,slug);
   notFound();
 }
+import { publicMetadata } from "@/content/public-metadata";

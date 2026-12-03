@@ -5,8 +5,9 @@ import { database, demoEnabled } from "./db";
 import { attempts, notifications, sessions, users, type Role } from "./schema";
 import { emailField, field, HttpError, json } from "./http";
 import { hashPassword, verifyPassword } from "./password";
-import { accountView, emailRequired, establishIdentity, mfaUsed, tokenDigest as digest } from "./identity-store";
+import { accountView, emailRequired, establishIdentity, identityQuota, mfaUsed, tokenDigest as digest } from "./identity-store";
 import { verifyAuthenticator } from "./identity-otp";
+import { dispatchCredential, requireCredentialDelivery } from "./identity-credential";
 import { identityAccounts, loginHistory, type LoginOutcome } from "./schema-identity";
 
 const cookieName = "university_session";
@@ -36,18 +37,6 @@ export async function requireUser(request:NextRequest, allowed?:readonly Role[])
   if (!user) throw new HttpError(401,"Sign in to access your workspace.");
   if (allowed && !allowed.includes(user.role)) throw new HttpError(403,"Your role does not have access to this feature.");
   return user;
-}
-
-export async function identityQuota(email:string,scope="login") {
-  const db = await database();
-  const window = Math.floor(Date.now() / (15 * 60 * 1000));
-  const bucket = digest(scope+":"+email);
-  await db.delete(attempts).where(lt(attempts.window,window));
-  const [row] = await db.insert(attempts).values({bucket,window,count:1}).onConflictDoUpdate({
-    target:[attempts.bucket,attempts.window],set:{count:sql`${attempts.count}+1`},
-  }).returning({count:attempts.count});
-  if (row.count > 12) throw new HttpError(429,"Too many sign-in attempts. Try again after 15 minutes.");
-  return {window,bucket};
 }
 
 function sessionResponse(user:User,token:string,status:number):NextResponse {
@@ -111,6 +100,9 @@ export async function login(request:NextRequest,body:Record<string,unknown>) {
 }
 
 export async function register(request:NextRequest,body:Record<string,unknown>) {
+  if (process.env.AUTH_APPLICANT_REGISTRATION==="false") throw new HttpError(403,"Applicant registration is closed.");
+  const verificationRequired=emailRequired();
+  if (verificationRequired) requireCredentialDelivery(request);
   const email = emailField(body);
   if (email.endsWith("@demo.example.test")) throw new HttpError(400,"Use a different email address. This domain is reserved for demonstration accounts.");
   const name = field(body,"name",100);
@@ -121,15 +113,19 @@ export async function register(request:NextRequest,body:Record<string,unknown>) 
   const user = await db.transaction(async tx => {
     const [created] = await tx.insert(users).values({id:randomUUID(),email,name,passwordHash,role:"applicant"}).returning(userFields);
     await establishIdentity(tx,created.id,"applicant",null);
-    if (emailRequired()) return created;
-    await tx.delete(sessions).where(or(lt(sessions.expiresAt,new Date()),previous ? eq(sessions.digest,digest(previous)) : undefined));
-    await tx.insert(sessions).values(sessionRecord(created.id,token));
     await tx.insert(notifications).values({
       id:randomUUID(), userId:created.id, title:"Your applicant workspace is ready", body:"Select a program to start a draft application.",
     });
+    if (!verificationRequired) {
+      await tx.delete(sessions).where(or(lt(sessions.expiresAt,new Date()),previous ? eq(sessions.digest,digest(previous)) : undefined));
+      await tx.insert(sessions).values(sessionRecord(created.id,token));
+    }
     return created;
   });
-  if (emailRequired()) return json({user:null,verificationRequired:true},201);
+  if (verificationRequired) {
+    const delivery=await dispatchCredential(request,user.email,"email-verification").catch(()=>({ok:false}));
+    return json({user:null,verificationRequired:true,...delivery},201);
+  }
   return sessionResponse(await accountView(user),token,201);
 }
 export async function logout(request:NextRequest) {

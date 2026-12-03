@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { database } from "./db";
 import { allPermissions, isPrivileged, legacyIdentityRoles } from "./identity-policy";
 import { identityAccounts, identityRolePermissions, identityUserRoles } from "./schema-identity";
-import type { Role } from "./schema";
+import { attempts,type Role } from "./schema";
+import { HttpError } from "./http";
 
 export type IdentityUser = { id:string; name:string; email:string; role:Role };
 export type AccountView = IdentityUser & {
@@ -12,6 +13,17 @@ export type AccountView = IdentityUser & {
 
 export function tokenDigest(value:string) {
   return createHash("sha256").update(value).digest("hex");
+}
+export async function identityQuota(email:string,scope="login") {
+  const db=await database();
+  const window=Math.floor(Date.now()/(15*60*1000));
+  const bucket=tokenDigest(scope+":"+email);
+  await db.delete(attempts).where(lt(attempts.window,window));
+  const [row]=await db.insert(attempts).values({bucket,window,count:1}).onConflictDoUpdate({
+    target:[attempts.bucket,attempts.window],set:{count:sql`${attempts.count}+1`},
+  }).returning({count:attempts.count});
+  if (row.count>12) throw new HttpError(429,"Too many attempts. Try again after 15 minutes.");
+  return {window,bucket};
 }
 export function emailRequired() {
   return process.env.AUTH_REQUIRE_EMAIL_VERIFICATION === "true";

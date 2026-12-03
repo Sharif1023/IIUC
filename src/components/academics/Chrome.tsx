@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { mediaReference } from "@/content/editorial";
 import Link from "next/link";
 import { ArrowUpRight, BookOpen, ChevronRight, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
@@ -39,7 +40,7 @@ export function AcademicHero({ title, description, image, crumbs, portrait = fal
         </div>
         {(galleryImage || portrait) && <div className={portrait ? "ac-portrait" : "ac-hero-image"}>
           {galleryImage
-            ? <Image src={galleryImage} fill sizes={portrait ? "260px" : "(max-width: 700px) 92vw, 37vw"} alt={portrait ? t("Illustrative profile portrait", "নমুনা প্রোফাইল প্রতিকৃতি") : ""} preload/>
+            ? <Image src={galleryImage} unoptimized={Boolean(mediaReference(galleryImage))} fill sizes={portrait ? "260px" : "(max-width: 700px) 92vw, 37vw"} alt={portrait ? t("Illustrative profile portrait", "নমুনা প্রোফাইল প্রতিকৃতি") : ""} preload/>
             : <UserRound aria-label={t("Portrait unavailable", "ছবি প্রকাশিত হয়নি")} size={70}/>}
         </div>}
       </div>

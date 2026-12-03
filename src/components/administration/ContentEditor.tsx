@@ -1,8 +1,10 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import Image from "next/image";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { api, errorMessage, useResource } from "@/components/portal/api";
 import { sections } from "@/components/explore/sections";
+import { publicImagePath } from "@/content/editorial";
 import { commonFields, presets, typeFields, type Block, type BlockType, type Content, type MediaAsset, type Seo } from "./content-model";
 import { dateLabel, hasPermission, humanize, type ConsoleUser } from "./model";
 import { Dialog, Feedback, Panel, ResourceState } from "./primitives";
@@ -42,6 +44,11 @@ export function RichView({blocks,body}: {blocks?: Block[]; body: string}) {
     }
     return <p key={index}>{block.text}</p>;
   }) : <p>{body}</p>}</article>;
+}
+
+export function PreviewImage({meta}: {meta: Record<string,string>}) {
+  return publicImagePath(meta.image) ?
+    <Image className="ad-preview-image" src={meta.image} alt={meta.imageAlt || ""} width={720} height={480} unoptimized/> : null;
 }
 
 function RichEditor({blocks,setBlocks}: {blocks: Block[]; setBlocks: (value: Block[]) => void}) {
@@ -116,13 +123,14 @@ export function ContentEditor({item,user,kinds,onClose,onSaved}: {item?: Content
     });
   }
   function pick(asset: MediaAsset) {
-    if (asset.type === "image" && asset.url) {
-      meta("image",asset.url);
+    const image = asset.type === "image" ? asset.url : null;
+    if (image) {
+      setDraft(old => ({...old,meta:{...old.meta,image,imageAlt:asset.alt || ""}}));
     } else {
       try {
         const extended = readMetadata(extra);
         if (asset.type === "document") extended.downloads = writeDocument(extended.downloads,asset);
-        if (asset.type === "video" && asset.videoUrl) extended.videoUrl = asset.videoUrl;
+        if (asset.type === "video" && asset.videoUrl) extended.videoMediaId = asset.id;
         setExtra(JSON.stringify(extended,null,2));
       } catch (issue) {setMetaError(errorMessage(issue)); return;}
     }
@@ -173,7 +181,7 @@ export function ContentEditor({item,user,kinds,onClose,onSaved}: {item?: Content
       <label>Plain body<textarea required maxLength={24000} rows={5} value={draft.body} onChange={event => update("body",event.target.value)}/></label>
       <RichEditor {...{blocks,setBlocks}}/>
       <button type="button" className="ad-button ad-secondary" aria-expanded={bodyPreview} onClick={() => setBodyPreview(!bodyPreview)}>{bodyPreview ? "Hide preview" : "Preview changes"}</button>
-      {bodyPreview && <Panel title={draft.title || "Publication preview"}><p>{draft.description}</p><RichView blocks={blocks} body={draft.body}/></Panel>}
+      {bodyPreview && <Panel title={draft.title || "Publication preview"}><PreviewImage meta={draft.meta}/><p>{draft.description}</p><RichView blocks={blocks} body={draft.body}/></Panel>}
       <details className="ad-details"><summary>Translations and publication fields</summary>
         <div className="ad-fields">{visibleFields.map(([key,label,type]) => <label key={key}>{label}
           {type==="textarea" ? <textarea rows={3} value={draft.meta[key] || ""} onChange={event => meta(key,event.target.value)}/> : <input type={type || "text"} value={draft.meta[key] || ""} onChange={event => meta(key,event.target.value)}/>}
@@ -181,8 +189,8 @@ export function ContentEditor({item,user,kinds,onClose,onSaved}: {item?: Content
       </details>
       <details className="ad-details"><summary>Search engine metadata</summary>
         <label>SEO title<input value={seo.title || ""} maxLength={160} onChange={event => setSeo({...seo,title:event.target.value})}/></label>
-        <label>SEO description<textarea rows={2} maxLength={500} value={seo.description || ""} onChange={event => setSeo({...seo,description:event.target.value})}/></label>
-        <label>Canonical URL<input type="url" value={seo.canonical || ""} onChange={event => setSeo({...seo,canonical:event.target.value})}/></label>
+        <label>SEO description<textarea rows={2} maxLength={320} value={seo.description || ""} onChange={event => setSeo({...seo,description:event.target.value})}/></label>
+        <label>Canonical URL or path<input maxLength={512} value={seo.canonical || ""} onChange={event => setSeo({...seo,canonical:event.target.value})}/></label>
       </details>
       {hasPermission(user,"media.read") && <>
         <button type="button" className="ad-button ad-secondary" aria-expanded={showMedia} onClick={() => setShowMedia(!showMedia)}>{showMedia ? "Close media picker" : "Choose from media library"}</button>

@@ -79,13 +79,73 @@ test("Administrative console capability gate, dashboard, and persistent settings
     assert.equal(restored.status(),200);
   }
 
+  const homepage = await administration.request.get("/api/administration/homepage");
+  assert.equal(homepage.status(),200);
+  const {sections} = await homepage.json();
+  const heroTitle = "Verified homepage title " + randomUUID();
+  const customTitle = "Verified homepage section " + randomUUID();
+  const customHeading = page.getByRole("heading",{name:customTitle,exact:true,level:2});
+  try {
+    await visit(page,"/administration/homepage");
+    await page.getByText("Content for hero carousel",{exact:true}).click();
+    await page.getByRole("textbox",{name:"Heading",exact:true}).fill(heroTitle);
+    await page.getByRole("button",{name:"Save changes",exact:true}).click();
+    await page.getByRole("status").getByText("Changes saved.").waitFor();
+    const updated=await administration.request.get("/api/administration/homepage");
+    assert.equal((await updated.json()).sections.find(section=>section.key==="hero").heading,heroTitle);
+    await visit(page,"/");
+    await heading(page,heroTitle).waitFor();
+    await visit(page,"/administration/homepage");
+    await page.getByRole("button",{name:"Add homepage section"}).click();
+    const custom=page.locator("details.ad-homepage-details").last();
+    await custom.getByRole("textbox",{name:"Heading",exact:true}).fill(customTitle);
+    await custom.getByRole("textbox",{name:"Description",exact:true}).fill("Public custom section content.");
+    await page.getByRole("button",{name:"Save changes",exact:true}).click();
+    await page.getByRole("status").getByText("Changes saved.").waitFor();
+    await visit(page,"/");
+    await customHeading.waitFor();
+    await page.getByText("Public custom section content.",{exact:true}).waitFor();
+    await visit(page,"/administration/homepage");
+    await page.getByRole("button",{name:`Remove ${customTitle}`,exact:true}).click();
+    await page.getByRole("button",{name:"Save changes",exact:true}).click();
+    await page.getByRole("status").getByText("Changes saved.").waitFor();
+    await visit(page,"/");
+    assert.equal(await customHeading.count(),0);
+  } finally {
+    const latest=await administration.request.get("/api/administration/homepage");
+    const {sections:current}=await latest.json();
+    const remove=current.filter(section=>section.heading===customTitle).map(section=>section.key);
+    const originalSections=sections.map(section=>section.key==="hero"?{...section,heading:section.heading||""}:section);
+    const restored=await administration.request.patch("/api/administration/homepage",{data:{sections:originalSections,remove}});
+    assert.equal(restored.status(),200);
+  }
+
   await page.setViewportSize({width:360,height:800});
   await visit(page,"/administration");
   await heading(page,"Administration overview").waitFor();
   await page.getByRole("button",{name:"Open administration navigation"}).click();
   await page.getByRole("navigation",{name:"Administration navigation"}).getByRole("link",{name:"Navigation",exact:true}).click();
   await heading(page,"Navigation").waitFor();
+  await page.getByRole("button",{name:"Add menu",exact:true}).waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Mobile console fits the viewport");
+  const navigation=await administration.request.get("/api/administration/navigation");
+  assert.equal(navigation.status(),200);
+  const {menus}=await navigation.json();
+  const linkLabel="Verification navigation";
+  try {
+    await page.getByRole("button",{name:"Add menu",exact:true}).click();
+    const panel=page.locator(".ad-form > fieldset > .ad-panel").last();
+    await panel.getByRole("textbox",{name:"Label",exact:true}).fill(linkLabel);
+    await panel.getByRole("textbox",{name:"Destination",exact:true}).fill("/explore/about");
+    await panel.getByRole("combobox",{name:"Placement",exact:true}).selectOption("footer");
+    await page.getByRole("button",{name:"Save changes",exact:true}).click();
+    await page.getByRole("status").getByText("Changes saved.").waitFor();
+    await visit(page,"/");
+    await page.locator("footer").getByRole("link",{name:linkLabel,exact:true}).waitFor();
+  } finally {
+    const restored=await administration.request.patch("/api/administration/navigation",{data:{menus}});
+    assert.equal(restored.status(),200);
+  }
   assert.deepEqual(errors,[]);
   await administration.close();
 });
@@ -142,16 +202,16 @@ test("Website editor workflow and media library through the browser", {
   await page.getByRole("button",{name:"Add media",exact:true}).click();
   const add = page.getByRole("dialog",{name:"Add media",exact:true});
   const fileName = "administration-verification-" + randomUUID() + ".png";
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+cwWQAAAAASUVORK5CYII=","base64");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWP4cCzrw7EsBggFAD2mCIFuwayzAAAAAElFTkSuQmCC","base64");
   await add.getByLabel("File",{exact:true}).setInputFiles({name:fileName,mimeType:"image/png",buffer:png});
-  await add.getByRole("textbox",{name:"Alt text or description"}).fill("One-pixel test image");
+  await add.getByRole("textbox",{name:"Alt text or description"}).fill("Small test image");
   await add.getByRole("textbox",{name:"Category",exact:true}).fill("Verification");
   await add.getByRole("button",{name:"Add media",exact:true}).click();
   await page.getByText("Media added.",{exact:true}).waitFor();
   await page.getByRole("searchbox",{name:"Search media"}).fill(fileName);
   await page.getByRole("button",{name:"Preview "+fileName,exact:true}).click();
   const preview=page.getByRole("dialog",{name:fileName,exact:true});
-  await preview.getByRole("img",{name:"One-pixel test image",exact:true}).waitFor();
+  await preview.getByRole("img",{name:"Small test image",exact:true}).waitFor();
   const file = await preview.getByRole("link",{name:"Open file"}).getAttribute("href");
   assert.equal((await administration.request.get(file)).status(),200);
   await administration.close();

@@ -1,3 +1,38 @@
+const syncInstitutionalRecords = `
+        INSERT INTO faculties(id,campus_id)
+          SELECT id,(SELECT id FROM campuses WHERE code='DEMO') FROM content_items
+          WHERE kind='faculty' AND meta->>'section'='academics' ON CONFLICT DO NOTHING;
+        INSERT INTO departments(id,faculty_id)
+          SELECT entry.id, parent.id FROM content_items entry
+          LEFT JOIN content_items owner ON owner.slug=entry.meta->>'facultySlug'
+          LEFT JOIN faculties parent ON parent.id=owner.id
+          WHERE entry.kind='department' AND entry.meta->>'section'='academics'
+          ON CONFLICT(id) DO UPDATE SET faculty_id=excluded.faculty_id WHERE departments.faculty_id IS DISTINCT FROM excluded.faculty_id;
+        INSERT INTO administrative_divisions(id) SELECT id FROM content_items WHERE meta->>'section'='administration'
+          AND meta->>'category' IN ('Divisions','Offices','Divisions and offices') ON CONFLICT DO NOTHING;
+        INSERT INTO leadership(id) SELECT id FROM content_items WHERE meta->>'section'='leadership' AND kind='profile' ON CONFLICT DO NOTHING;
+        INSERT INTO staff_profiles(id,department_id)
+          SELECT entry.id, department.id FROM content_items entry
+          LEFT JOIN content_items owner ON owner.slug=entry.meta->>'department' LEFT JOIN departments department ON department.id=owner.id
+          WHERE entry.kind='person' AND coalesce(entry.meta->>'staffGroup',entry.meta->>'category') IN ('Staff','Professional staff')
+          ON CONFLICT(id) DO UPDATE SET department_id=excluded.department_id;
+        INSERT INTO faculty_profiles(id,department_id)
+          SELECT entry.id, department.id FROM content_items entry
+          LEFT JOIN content_items owner ON owner.slug=entry.meta->>'department' LEFT JOIN departments department ON department.id=owner.id
+          WHERE entry.kind='person' AND coalesce(entry.meta->>'staffGroup',entry.meta->>'category','Faculty') NOT IN ('Staff','Professional staff')
+          ON CONFLICT(id) DO UPDATE SET department_id=excluded.department_id;
+        INSERT INTO academic_programs(id,department_id,level,award,credits)
+          SELECT entry.id, department.id, coalesce(entry.meta->>'level',detail.meta->>'level'),
+            coalesce(entry.meta->>'award',detail.meta->>'award'),
+            CASE WHEN coalesce(entry.meta->>'credits',detail.meta->>'credits') ~ '^[0-9]{1,4}(\\.[0-9])?$'
+              THEN nullif(coalesce(entry.meta->>'credits',detail.meta->>'credits')::numeric,0) ELSE NULL END
+          FROM content_items entry
+          LEFT JOIN content_items detail ON detail.slug='details-' || entry.slug AND detail.kind='program-details' AND detail.published
+          LEFT JOIN content_items owner ON owner.slug=coalesce(entry.meta->>'department',detail.meta->>'department')
+          LEFT JOIN departments department ON department.id=owner.id
+          WHERE entry.kind='program' AND entry.meta->>'section'='academics'
+          ON CONFLICT(id) DO UPDATE SET department_id=excluded.department_id, level=excluded.level, award=excluded.award, credits=excluded.credits;`;
+
 export const institutionMigration = {
   version: 6,
   statements: [
@@ -177,8 +212,7 @@ export const institutionMigration = {
     )`,
     `CREATE INDEX navigation_location_position ON navigation_items(location,parent_id,position)`,
     `CREATE TABLE homepage_sections (
-      key text PRIMARY KEY, visible boolean NOT NULL DEFAULT true, position integer NOT NULL CHECK(position >= 0),
-      copy jsonb NOT NULL DEFAULT '{}' CHECK(jsonb_typeof(copy)='object')
+      key text PRIMARY KEY, visible boolean NOT NULL DEFAULT true, position integer NOT NULL CHECK(position >= 0)
     )`,
     `CREATE VIEW applicant_profiles AS SELECT id AS user_id, created_at FROM users WHERE role='applicant'`,
     `CREATE VIEW admission_records AS SELECT id, applicant_id, program_slug, status, created_at, updated_at FROM applications`,
@@ -196,40 +230,7 @@ export const institutionMigration = {
         AND nullif(item->>'title','') IS NOT NULL AND nullif(item->>'term','') IS NOT NULL
         AND item->>'credits' ~ '^[0-9]{1,4}(\\.[0-9])?$'`,
     `CREATE FUNCTION sync_institutional_catalog() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        INSERT INTO faculties(id,campus_id)
-          SELECT id,(SELECT id FROM campuses WHERE code='DEMO') FROM content_items
-          WHERE kind='faculty' AND meta->>'section'='academics' ON CONFLICT DO NOTHING;
-        INSERT INTO departments(id,faculty_id)
-          SELECT entry.id, parent.id FROM content_items entry
-          LEFT JOIN content_items owner ON owner.slug=entry.meta->>'facultySlug'
-          LEFT JOIN faculties parent ON parent.id=owner.id
-          WHERE entry.kind='department' AND entry.meta->>'section'='academics'
-          ON CONFLICT(id) DO UPDATE SET faculty_id=excluded.faculty_id WHERE departments.faculty_id IS DISTINCT FROM excluded.faculty_id;
-        INSERT INTO administrative_divisions(id) SELECT id FROM content_items WHERE meta->>'section'='administration'
-          AND meta->>'category' IN ('Divisions','Offices','Divisions and offices') ON CONFLICT DO NOTHING;
-        INSERT INTO leadership(id) SELECT id FROM content_items WHERE meta->>'section'='leadership' AND kind='profile' ON CONFLICT DO NOTHING;
-        INSERT INTO staff_profiles(id,department_id)
-          SELECT entry.id, department.id FROM content_items entry
-          LEFT JOIN content_items owner ON owner.slug=entry.meta->>'department' LEFT JOIN departments department ON department.id=owner.id
-          WHERE entry.kind='person' AND coalesce(entry.meta->>'staffGroup',entry.meta->>'category') IN ('Staff','Professional staff')
-          ON CONFLICT(id) DO UPDATE SET department_id=excluded.department_id;
-        INSERT INTO faculty_profiles(id,department_id)
-          SELECT entry.id, department.id FROM content_items entry
-          LEFT JOIN content_items owner ON owner.slug=entry.meta->>'department' LEFT JOIN departments department ON department.id=owner.id
-          WHERE entry.kind='person' AND coalesce(entry.meta->>'staffGroup',entry.meta->>'category','Faculty') NOT IN ('Staff','Professional staff')
-          ON CONFLICT(id) DO UPDATE SET department_id=excluded.department_id;
-        INSERT INTO academic_programs(id,department_id,level,award,credits)
-          SELECT entry.id, department.id, coalesce(entry.meta->>'level',detail.meta->>'level'),
-            coalesce(entry.meta->>'award',detail.meta->>'award'),
-            CASE WHEN coalesce(entry.meta->>'credits',detail.meta->>'credits') ~ '^[0-9]{1,4}(\\.[0-9])?$'
-              THEN nullif(coalesce(entry.meta->>'credits',detail.meta->>'credits')::numeric,0) ELSE NULL END
-          FROM content_items entry
-          LEFT JOIN content_items detail ON detail.slug='details-' || entry.slug AND detail.kind='program-details' AND detail.published
-          LEFT JOIN content_items owner ON owner.slug=coalesce(entry.meta->>'department',detail.meta->>'department')
-          LEFT JOIN departments department ON department.id=owner.id
-          WHERE entry.kind='program' AND entry.meta->>'section'='academics'
-          ON CONFLICT(id) DO UPDATE SET department_id=excluded.department_id, level=excluded.level, award=excluded.award, credits=excluded.credits;
+      BEGIN${syncInstitutionalRecords}
         INSERT INTO courses(code,title,credits,department_id)
           SELECT DISTINCT ON (code) code,title,credits,department_id FROM published_study_plan
           ORDER BY code,program_id ON CONFLICT(code) DO NOTHING;
@@ -247,6 +248,80 @@ export const institutionMigration = {
      $$`,
     `CREATE TRIGGER content_sync_institutional AFTER INSERT OR UPDATE OF kind, meta, published ON content_items
        FOR EACH STATEMENT EXECUTE FUNCTION sync_institutional_catalog()`,
+  ],
+};
+
+export const homepageCopyMigration = {
+  version: 7,
+  statements: [
+    `ALTER TABLE homepage_sections ADD COLUMN IF NOT EXISTS copy jsonb NOT NULL DEFAULT '{}'
+       CHECK(jsonb_typeof(copy)='object')`,
+  ],
+};
+
+export const curriculumProjectionMigration = {
+  version: 8,
+  statements: [
+    "ALTER TABLE courses ADD COLUMN catalog_managed boolean NOT NULL DEFAULT false",
+    "ALTER TABLE curricula ADD COLUMN catalog_managed boolean NOT NULL DEFAULT false",
+    "ALTER TABLE curriculum_courses ADD COLUMN catalog_managed boolean NOT NULL DEFAULT false",
+    // Migration 6 created this reserved version and title for publication projections.
+    `UPDATE curricula SET catalog_managed=true
+       WHERE version=1 AND title='Published study plan' AND effective_on IS NULL`,
+    // Adopt legacy records that match a current or saved plan. Keep independent rows and manual overrides.
+    `WITH recorded_plan AS (
+       SELECT program_id, department_id, code, title, credits, term FROM published_study_plan
+       UNION ALL
+       SELECT curriculum.program_id, program.department_id, item->>'code', item->>'title',
+         CASE WHEN item->>'credits' ~ '^[0-9]{1,4}(\\.[0-9])?$' THEN (item->>'credits')::numeric(6,1) END,
+         item->>'term'
+       FROM curricula curriculum JOIN academic_programs program ON program.id=curriculum.program_id
+       JOIN content_items base ON base.id=program.id
+       LEFT JOIN content_items detail ON detail.slug='details-' || base.slug AND detail.kind='program-details'
+       JOIN cms_revisions revision ON revision.content_id IN (base.id, detail.id)
+       CROSS JOIN LATERAL (SELECT university_parse_json(revision.meta->>'courses') AS value) plan
+       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(plan.value)='array' THEN plan.value ELSE '[]'::jsonb END) AS course(item)
+       WHERE curriculum.catalog_managed
+     ), adopt_memberships AS (
+       UPDATE curriculum_courses membership SET catalog_managed=true
+       FROM curricula curriculum
+       WHERE curriculum.id=membership.curriculum_id AND curriculum.catalog_managed AND EXISTS (
+         SELECT 1 FROM recorded_plan plan WHERE plan.program_id=curriculum.program_id
+           AND plan.code=membership.course_code AND plan.term=membership.term
+       )
+     )
+     UPDATE courses course SET catalog_managed=true
+       WHERE EXISTS (
+         SELECT 1 FROM recorded_plan plan WHERE plan.code=course.code AND plan.title=course.title
+           AND plan.credits=course.credits AND plan.department_id IS NOT DISTINCT FROM course.department_id
+       )`,
+    `CREATE OR REPLACE FUNCTION sync_institutional_catalog() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN${syncInstitutionalRecords}
+         INSERT INTO courses(code,title,credits,department_id,catalog_managed)
+           SELECT DISTINCT ON (code) code,title,credits,department_id,true FROM published_study_plan ORDER BY code,program_id
+           ON CONFLICT(code) DO UPDATE SET title=excluded.title,credits=excluded.credits,department_id=excluded.department_id
+             WHERE courses.catalog_managed AND (courses.title,courses.credits,courses.department_id)
+               IS DISTINCT FROM (excluded.title,excluded.credits,excluded.department_id);
+         INSERT INTO curricula(program_id,version,title,catalog_managed)
+           SELECT DISTINCT program_id,1,'Published study plan',true FROM published_study_plan
+           ON CONFLICT(program_id,version) DO NOTHING;
+         INSERT INTO curriculum_courses(curriculum_id,course_code,term,catalog_managed)
+           SELECT DISTINCT ON (curriculum.id,plan.code) curriculum.id,plan.code,plan.term,true
+           FROM curricula curriculum JOIN published_study_plan plan ON plan.program_id=curriculum.program_id
+           WHERE curriculum.catalog_managed ORDER BY curriculum.id,plan.code,plan.term
+           ON CONFLICT(curriculum_id,course_code) DO UPDATE SET term=excluded.term
+             WHERE curriculum_courses.catalog_managed AND curriculum_courses.term IS DISTINCT FROM excluded.term;
+         DELETE FROM curriculum_courses membership USING curricula curriculum
+           WHERE membership.curriculum_id=curriculum.id AND membership.catalog_managed AND curriculum.catalog_managed
+             AND NOT EXISTS (
+               SELECT 1 FROM published_study_plan plan
+               WHERE plan.program_id=curriculum.program_id AND plan.code=membership.course_code
+             );
+         RETURN NULL;
+       END
+     $$`,
+    // Run the statement trigger once against an upgraded database without rewriting publication rows.
+    "UPDATE content_items SET published=published WHERE false",
   ],
 };
 

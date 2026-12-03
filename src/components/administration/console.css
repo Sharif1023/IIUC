@@ -38,7 +38,7 @@
 .ad-brand {display:flex;align-items:center;gap:10px;padding:0 9px 24px}
 .ad-brand img {flex:0 0 auto;object-fit:contain}
 .ad-brand strong,.ad-brand small {display:block}
-.ad-brand strong {font:575 23px/1.15 var(--serif)}
+.ad-brand strong {font:575 19px/1.15 var(--serif);overflow-wrap:anywhere}
 .ad-brand small {font-size:.76rem;line-height:1.35;color:#c0d5c7;margin-top:3px}
 .ad-nav-group {margin:0 0 18px}
 .ad-nav-group p {font-size:.72rem;font-weight:750;text-transform:uppercase;letter-spacing:.085em;color:#b8cdbe;margin:0 0 6px;padding-left:10px}

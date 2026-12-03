@@ -1,9 +1,11 @@
 "use client";
 
 import Image from "next/image";
+import { mediaReference } from "@/content/editorial";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { PublicationBody } from "@/components/explore/PublicationExtras";
 import { ShareLinks } from "@/components/public/ShareLinks";
 import { useLanguage } from "@/components/public/Language";
 import type { PublicSeedItem } from "@/content/public-seed";
@@ -45,7 +47,7 @@ function Gallery({ item }: { item: PublicSeedItem }) {
   const sources = Array.from(new Set([campusImage(item.meta.image), "/images/courtyard.webp", "/images/community.webp"].filter((value): value is string => Boolean(value))));
   return <>
     <div className="ac-gallery">{sources.map((image, index) => <figure key={image}>
-      <div><Image src={image} alt="" fill sizes="(max-width: 580px) 80vw, 25vw"/></div>
+      <div><Image src={image} alt={image===item.meta.image?item.meta.imageAlt||"":""} unoptimized={Boolean(mediaReference(image))} fill sizes="(max-width: 580px) 80vw, 25vw"/></div>
       <figcaption>{index === 0 ? t("Academic setting", "একাডেমিক পরিবেশ") : image.includes("courtyard") ? t("Campus courtyard", "ক্যাম্পাস প্রাঙ্গণ") : t("Student spaces", "শিক্ষার্থীদের স্থান")}</figcaption>
     </figure>)}</div>
     <DetailLink href="/explore/galleries/campus-in-pictures" label={["Explore the campus gallery", "ক্যাম্পাস গ্যালারি দেখুন"]}/>
@@ -59,7 +61,7 @@ export function FacultyProfile({ item, departments, programs, people, updates }:
   const copy = parseSections(item.meta.sections);
   const title = [item.title,item.meta.titleBn || item.title] as const;
   const special: Record<string,ReactNode> = {
-    introduction: <Copy value={item.body} fallback={["Find programs and departments within this faculty.","এই অনুষদের প্রোগ্রাম ও বিভাগসমূহ দেখুন।"]}/>,
+    introduction: <PublicationBody body={item.body} meta={item.meta} fallback={["Find programs and departments within this faculty.","এই অনুষদের প্রোগ্রাম ও বিভাগসমূহ দেখুন।"]}/>,
     departments: <AcademicCards items={departments} empty={["Find all published departments in the academic directory.", "একাডেমিক নির্দেশিকায় সব প্রকাশিত বিভাগ দেখুন।"]}/>,
     programs: <AcademicCards items={programs} empty={["This faculty has no published programs. Browse available programs in the finder.", "এই অনুষদের প্রকাশিত প্রোগ্রাম নেই। অনুসন্ধানে অন্যান্য প্রোগ্রাম দেখুন।"]}/>,
     members: <AcademicCards items={people} empty={["Published staff profiles are collected in the university directory.", "বিশ্ববিদ্যালয় নির্দেশিকায় প্রকাশিত কর্মী প্রোফাইল দেখুন।"]}/>,
@@ -161,7 +163,7 @@ export function DepartmentProfile({ item, section, faculty, programs, people, up
     switch (section) {
       case "overview":
         return <>
-          <Copy value={item.body} fallback={["Explore the department's teaching and research.", "বিভাগের শিক্ষা ও গবেষণা দেখুন।"]}/>
+          <PublicationBody body={item.body} meta={item.meta} fallback={["Explore the department's teaching and research.", "বিভাগের শিক্ষা ও গবেষণা দেখুন।"]}/>
           <DetailFacts facts={[{label:["Faculty","অনুষদ"],value:faculty?.title || item.meta.faculty,link:faculty ? "/faculties/" + faculty.slug : "/faculties"}]}/>
           <div className="ac-dept-groups">
             {departmentGroups.map(group => <div key={group.title}>

@@ -6,7 +6,10 @@ export const roleNames = {
 
 export type Role = keyof typeof roleNames;
 export type View = "login" | "dashboard" | "applications" | "review" | "content" | "profile" | "notifications" | "modules";
-export type User = { id: string; name: string; email: string; role: Role };
+export type User = {
+  id:string; name:string; email:string; role:Role; permissions?:string[];
+  roles:string[]; emailVerified?:boolean; mfaEnabled?:boolean; mfaAvailable?:boolean;
+};
 export type DemoAccount = Pick<User, "name" | "email" | "role"> & { password: string };
 export type Notice = { id: string; title: string; body: string; read: boolean; createdAt: string };
 export type ApplicationStatus = "draft" | "submitted" | "approved" | "declined";
@@ -30,11 +33,14 @@ export function isView(value: string): value is View {
 export function isRole(value: string): value is Role {
   return Object.prototype.hasOwnProperty.call(roleNames, value);
 }
-export function canOpen(view: View, role: Role) {
-  if (view === "applications") return role === "applicant";
-  if (view === "review") return role === "admin" || role === "superadmin";
+export function canOpen(view: View, {role,roles,permissions}:User) {
+  if (view === "applications") return roles.includes("applicant");
+  if (view === "review") return canDecideAdmissions(role,permissions)||Boolean(permissions?.includes("admissions.read"));
   if (view === "content") return role === "superadmin";
   return true;
+}
+export function canDecideAdmissions(role:Role,permissions?:readonly string[]) {
+  return permissions ? permissions.includes("admissions.review") : role==="admin"||role==="superadmin";
 }
 export const futureModules: Record<Role, string[]> = {
   applicant: ["Admission interviews", "Offer acceptance", "Enrollment handover"],

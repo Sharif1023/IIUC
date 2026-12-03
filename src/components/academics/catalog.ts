@@ -111,8 +111,9 @@ export function matchTrack(item: PublicSeedItem, track: ProgramTrack): boolean {
 }
 
 export function campusImage(src?: string) {
-  return src && /^\/images\/[a-z0-9][a-z0-9.-]+\.(webp|png|jpe?g|avif)$/i.test(src) ? src : undefined;
+  return publicImageSource(src);
 }
 
 export type AcademicQuery = Record<string, string | string[] | undefined>;
 export const readQuery = (query: AcademicQuery, key: string) => typeof query[key] === "string" ? query[key].slice(0, 160).trim() : "";
+import { publicImageSource } from "@/content/site-settings";

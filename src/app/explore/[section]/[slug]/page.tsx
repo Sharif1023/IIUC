@@ -14,7 +14,8 @@ type Props = { params: Promise<{ section: string; slug: string }>; searchParams:
 export async function generateMetadata({ params }: Props) {
   const { section, slug } = await params;
   const item = isSection(section) ? await published(slug) : null;
-  return item?.meta.section === section && item.kind !== "program-details" ? { title: item.title, description: item.description } : {};
+  if (!item || item.meta.section!==section || item.kind==="program-details") return {};
+  return publicMetadata(item);
 }
 
 export default async function DetailPage({ params, searchParams }: Props) {
@@ -31,3 +32,4 @@ export default async function DetailPage({ params, searchParams }: Props) {
     {item.meta.publicView && <PublicServices view={item.meta.publicView} records={directoryRecords}/>}
   </Publication>;
 }
+import { publicMetadata } from "@/content/public-metadata";

@@ -7,7 +7,7 @@ import { Login } from "./login";
 import { api, errorMessage, useResource } from "./api";
 import { Applications } from "./applications";
 import { Cms } from "./cms";
-import { canOpen, initials, roleNames, viewTitles, type Role, type User, type View, type Notice } from "./model";
+import { canDecideAdmissions, canOpen, initials, viewTitles, type Role, type User, type View, type Notice } from "./model";
 import { Brand, DataState, Empty, Feedback, Modal } from "./ui";
 import { Dashboard, ModuleDirectory, Notifications, PortalSearch, Profile } from "./workspace";
 
@@ -19,7 +19,7 @@ const groups: { title: string; views: View[] }[] = [
 type Destination = { view: View; preferred: Role; program?: string; draft?: string };
 function Navigation({ user, view, onNavigate }: { user: User; view: View; onNavigate?: () => void }) {
   return <nav aria-label="Portal navigation">{groups.map((group) => <div className="pw-nav-group" key={group.title}><div className="pw-nav-label">{group.title}</div>
-    {group.views.filter((target) => canOpen(target, user.role)).map((target) => {
+    {group.views.filter((target) => canOpen(target, user)).map((target) => {
       const Icon = navIcons[target]!;
       return <Link className="pw-nav-link" aria-current={target === view ? "page" : undefined} key={target} href={`/portal/${target}`} onClick={onNavigate}><Icon size={17} strokeWidth={1.7}/><span>{viewTitles[target]}</span></Link>;
     })}</div>)}</nav>;
@@ -39,10 +39,10 @@ function Frame({ initialUser, destination, onLogout }: { initialUser: User; dest
     catch (issue) { setError(errorMessage(issue)); setBusy(false); }
   }
   const exit = <button className="pw-exit" type="button" disabled={busy} onClick={() => void logout()}><LogOut size={16}/>{busy ? "Signing out…" : "Sign out"}</button>;
-  const administration = user.role === "superadmin" && <Link href="/administration" className="pw-exit"><LayoutGrid size={16}/> Administration console</Link>;
+  const administration = (user.role === "superadmin" || user.permissions?.some(permission=>["admin.dashboard.read","cms.read","media.read","settings.read","identity.manage","audit.read"].includes(permission))) && <Link href="/administration" className="pw-exit"><LayoutGrid size={16}/> Administration console</Link>;
   let content;
-  if (!canOpen(view, user.role)) content = <section className="pw-panel"><Empty icon={LockKeyhole} title="Role-specific service" text={`This service is unavailable to the ${roleNames[user.role].toLowerCase()} role. You can return to your overview or sign in with another account.`}/><div className="pw-actions pw-center"><Link className="pw-btn" href="/portal/dashboard">My overview <ArrowRight size={15}/></Link></div></section>;
-  else if (view === "applications" || view === "review") content = <Applications key={`${view}-${draft ?? ""}-${program ?? ""}`} review={view === "review"} initialProgram={program} initialDraft={draft}/>;
+  if (!canOpen(view, user)) content = <section className="pw-panel"><Empty icon={LockKeyhole} title="Role-specific service" text="Your assigned roles do not include access to this service. You can return to your overview or sign in with another account."/><div className="pw-actions pw-center"><Link className="pw-btn" href="/portal/dashboard">My overview <ArrowRight size={15}/></Link></div></section>;
+  else if (view === "applications" || view === "review") content = <Applications key={`${view}-${draft ?? ""}-${program ?? ""}`} review={view === "review"} canDecide={canDecideAdmissions(user.role,user.permissions)} initialProgram={program} initialDraft={draft}/>;
   else if (view === "content") content = <Cms/>;
   else if (view === "profile") content = <Profile user={user} onUpdated={setUser}/>;
   else if (view === "notifications") content = <Notifications notices={notices}/>;
@@ -72,7 +72,7 @@ export function Portal(destination: Destination) {
     return () => window.removeEventListener("alderwick-session-expired", refresh);
   }, [refresh]);
   function enter(user: User) {
-    const target = destination.view === "login" || !canOpen(destination.view, user.role) ? "dashboard" : destination.view;
+    const target = destination.view === "login" || !canOpen(destination.view, user) ? "dashboard" : destination.view;
     const query = new URLSearchParams();
     if (target === "applications" && destination.program) query.set("program", destination.program);
     if (target === "applications" && destination.draft) query.set("draft", destination.draft);

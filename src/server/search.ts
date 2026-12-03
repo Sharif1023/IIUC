@@ -1,15 +1,16 @@
 import { listContent } from "./content";
 import type { User } from "./auth";
 import type { Role } from "./schema";
+import { capabilities } from "./identity-store";
 
 type SearchResult = {id:string;title:string;description:string;href:string;type:string};
-type Workspace = {view:string;title:string;description:string;roles?:Role[]};
+type Workspace = {view:string;title:string;description:string;roles?:Role[];assignedRole?:string;permissions?:string[]};
 const normalize = (value: string) => value.normalize("NFC").toLocaleLowerCase().replace(/\s+/g, " ").trim();
 const workspaces:Workspace[] = [
   {view:"profile",title:"My profile",description:"Account and role information"},
   {view:"notifications",title:"Notifications",description:"Updates from your workspace"},
-  {view:"applications",title:"My applications",description:"Admissions drafts and submitted applications",roles:["applicant"]},
-  {view:"review",title:"Application review",description:"Review submitted admissions applications",roles:["admin","superadmin"]},
+  {view:"applications",title:"My applications",description:"Admissions drafts and submitted applications",assignedRole:"applicant"},
+  {view:"review",title:"Application review",description:"Review submitted admissions applications",permissions:["admissions.read","admissions.review"]},
   {view:"content",title:"Website content",description:"Manage publications and university website content",roles:["superadmin"]},
   {view:"modules",title:"Module directory",description:"See the modules planned for your workspace"},
 ];
@@ -19,8 +20,11 @@ export async function search(raw:string,user:User|null,lang:string|null) {
   const results:SearchResult[] = [];
   const matches = (parts:string[]) => normalize(parts.join(" ")).includes(query);
   if (user) {
+    const {roles,permissions,active}=await capabilities(user);
     for (const view of workspaces) {
       if (view.roles && !view.roles.includes(user.role)) continue;
+      if (view.assignedRole && (!active || !roles.includes(view.assignedRole))) continue;
+      if (view.permissions && !view.permissions.some(permission=>permissions.includes(permission))) continue;
       if (matches([view.title,view.description])) results.push({
         id:`portal-${view.view}`,title:view.title,description:view.description,href:`/portal/${view.view}`,type:"workspace",
       });

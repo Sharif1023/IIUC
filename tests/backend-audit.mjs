@@ -4,10 +4,18 @@ import { hashPassword, verifyPassword } from "../src/server/password.ts";
 
 const base = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 const demo = process.env.ALLOW_DEMO_SMOKE === "1";
-const roles = [
-  "applicant", "student", "teacher", "department", "admin", "exam",
-  "finance", "hr", "library", "superadmin",
-];
+const demoIdentityRoles = {
+  applicant: "applicant",
+  student: "student",
+  teacher: "teacher",
+  department: "department-head",
+  admin: "admission-officer",
+  exam: "examination-controller",
+  finance: "finance-admin",
+  hr: "hr-admin",
+  library: "librarian",
+  superadmin: "superadmin",
+};
 
 async function request(path, options = {}) {
   return fetch(new URL("/api/" + path, base), { signal: AbortSignal.timeout(12000), ...options });
@@ -73,7 +81,7 @@ test("Every role has server-derived identity and the appropriate API scope", {
   const directory = await request("auth/demo");
   assert.equal(directory.status, 200);
   const { accounts } = await directory.json();
-  assert.deepEqual(accounts.map(account=>account.role).sort(), [...roles].sort());
+  assert.deepEqual(accounts.map(account=>account.role).sort(), Object.keys(demoIdentityRoles).sort());
   const unauthenticated = await request("applications");
   assert.equal(unauthenticated.status, 401);
   assert.equal((await request("cms")).status, 401);
@@ -89,7 +97,17 @@ test("Every role has server-derived identity and the appropriate API scope", {
     const profile = await request("auth/me", { headers });
     const { user } = await profile.json();
     assert.equal(user.role, account.role);
-    assert.deepEqual(Object.keys(user).sort(), ["email","id","name","role"]);
+    assert.deepEqual(Object.keys(user).sort(), [
+      "email", "emailVerified", "id", "mfaAvailable", "mfaEnabled", "name", "permissions", "role", "roles",
+    ]);
+    assert.equal(user.email, account.email);
+    assert.equal(typeof user.id, "string");
+    assert.equal(typeof user.name, "string");
+    assert.equal(user.emailVerified, true);
+    assert.equal(user.mfaAvailable, false);
+    assert.equal(user.mfaEnabled, false);
+    assert.deepEqual(user.roles, [demoIdentityRoles[account.role]]);
+    assert.ok(Array.isArray(user.permissions) && user.permissions.every(permission => typeof permission === "string"));
     assert.equal((await request("notifications", { headers })).status, 200, account.role);
     const canReadApplications = ["applicant", "admin", "superadmin"].includes(account.role);
     assert.equal((await request("applications", { headers })).status, canReadApplications ? 200 : 403, account.role);

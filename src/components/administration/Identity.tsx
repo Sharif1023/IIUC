@@ -35,7 +35,7 @@ function UserEditor({user, roles, onClose, onSaved}: {user?: Profile; roles: Rol
     <form className="ad-form" onSubmit={save}>
       <label>Full name<input value={name} required maxLength={100} onChange={event => setName(event.target.value)}/></label>
       <label>Email address<input type="email" value={email} required readOnly={!!user} maxLength={254} onChange={event => setEmail(event.target.value)}/></label>
-      {!user && <label>Initial password<input type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={password} onChange={event => setPassword(event.target.value)}/></label>}
+      {!user && <label>Initial password<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={password} onChange={event => setPassword(event.target.value)}/></label>}
       {user && <label>Account status<select value={status} onChange={event => setStatus(event.target.value as Profile["status"])}><option value="active">Active</option><option value="suspended">Suspended</option></select></label>}
       <fieldset className="ad-role-options"><legend>Assigned roles</legend>
         <div className="ad-fields">{roles.map(role => <label className="ad-check" key={role.code}>

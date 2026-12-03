@@ -5,30 +5,47 @@ import type { User } from "./auth";
 import { applications, audit, content, notifications, users } from "./schema";
 import { universitySettings } from "./schema-institution";
 import { field, HttpError, uuid } from "./http";
+import { capabilities } from "./identity-store";
+import { synchronizePublicationSchedule } from "./cms-schedule";
 
-export const applicationRoles = ["applicant","admin","superadmin"] as const;
+type AdmissionScope = "own" | "review";
+export async function admissionScope(user:User,requested:string|null,write=false):Promise<AdmissionScope> {
+  if (requested && requested!=="own" && requested!=="review") throw new HttpError(400,"Choose an admissions scope.");
+  const {roles,permissions,active}=await capabilities(user);
+  const applicant=active && roles.includes("applicant");
+  const scope=requested || (applicant ? "own" : "review");
+  if (scope==="own") {
+    if (!applicant) throw new HttpError(403,"This account has no applicant workspace.");
+    return scope;
+  }
+  if (!permissions.includes("admissions.review")&&(write||!permissions.includes("admissions.read"))) {
+    throw new HttpError(403,"This account has no access to the admissions review queue.");
+  }
+  return "review";
+}
 const applicationFields = {
   id:applications.id, applicantId:applications.applicantId, applicantName:users.name,
   programSlug:applications.programSlug, programTitle:content.title, statement:applications.statement,
   status:applications.status, createdAt:applications.createdAt, updatedAt:applications.updatedAt,
 };
-export async function listApplications(user:User) {
+export async function listApplications(user:User,access:AdmissionScope) {
   const db = await database();
   // Admissions staff only receive submitted applications and their decisions.
-  const scope = user.role === "applicant" ? eq(applications.applicantId,user.id) : ne(applications.status,"draft");
+  const scope = access === "own" ? eq(applications.applicantId,user.id) : ne(applications.status,"draft");
   return db.select(applicationFields).from(applications)
     .innerJoin(users,eq(users.id,applications.applicantId)).innerJoin(content,eq(content.slug,applications.programSlug))
     .where(scope).orderBy(desc(applications.updatedAt));
 }
 
-export async function writeApplication(user:User,body:Record<string,unknown>,id?:string) {
+export async function writeApplication(user:User,body:Record<string,unknown>,access:AdmissionScope,id?:string) {
   if (id) uuid(id);
+  if (access==="own") await synchronizePublicationSchedule();
   const db = await database();
   const applicationId = id || randomUUID();
   return db.transaction(async tx => {
     const [setting] = await tx.select({value:universitySettings.value}).from(universitySettings).limit(1);
     const notify = setting?.value.notificationsEnabled !== false;
-    if (user.role === "applicant") {
+    if (access === "own") {
       const [previous] = id ? await tx.select().from(applications)
         .where(and(eq(applications.id,id),eq(applications.applicantId,user.id))).for("update") : [];
       if (id && !previous) throw new HttpError(404,"Application not found.");
@@ -53,7 +70,7 @@ export async function writeApplication(user:User,body:Record<string,unknown>,id?
         })));
       }
     } else {
-      if (!id || !["admin","superadmin"].includes(user.role)) throw new HttpError(403,"Only applicants can create applications.");
+      if (!id) throw new HttpError(403,"Only applicants can create applications.");
       const status = body.status;
       if (status !== "approved" && status !== "declined") throw new HttpError(400,"Choose an approval decision.");
       const [updated] = await tx.update(applications).set({status,updatedAt:new Date()})

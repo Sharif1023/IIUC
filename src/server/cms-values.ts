@@ -61,7 +61,7 @@ function metadata(input: unknown): Record<string, string> {
 
 function richBlocks(value: unknown): RichTextBlock[] {
   if (!Array.isArray(value) || value.length > 100) throw new HttpError(400, "Provide at most 100 rich text blocks.");
-  const blocks = value.map(block => {
+  const blocks = value.map<RichTextBlock>(block => {
     const data = object(block, "Provide valid rich text blocks.");
     const type = data.type;
     if (type === "bulleted-list" || type === "ordered-list") {

@@ -2,11 +2,13 @@
 import { useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { api, errorMessage, useResource } from "@/components/portal/api";
-import { homepageLabels, type SiteSettings, type NavigationMenu as Menu, type NavigationLink as MenuChild, type HomepageSection as HomepageBase, type LanguageCode } from "@/content/site-settings";
+import { homepageImageAllowed, homepageLabels, isDefaultHomepageKey, maxHomepageSections,
+  type CustomHomepageKey, type HomepageSection, type SiteSettings, type NavigationMenu as Menu,
+  type NavigationLink as MenuChild, type LanguageCode } from "@/content/site-settings";
 import { Empty, Feedback, Heading, Panel, ResourceState } from "./primitives";
 
 type TextKey = {[K in keyof SiteSettings]: SiteSettings[K] extends string ? K : never}[keyof SiteSettings];
-type HomepageSection = HomepageBase & Partial<Record<"heading"|"headingBn"|"description"|"descriptionBn"|"imageUrl"|"imageAlt",string>>;
+type HomepageUpdate = { sections: HomepageSection[]; remove: CustomHomepageKey[] };
 const homepageFields = [
   ["heading","Heading","text",160],["headingBn","Bengali heading","text",160],
   ["description","Description","textarea",500],["descriptionBn","Bengali description","textarea",500],
@@ -96,27 +98,45 @@ function move<T>(rows: T[], index: number, direction: -1 | 1) {
   return result;
 }
 
-function HomepageForm({initial, canWrite, busy, problem, save}: {initial: HomepageSection[]; canWrite: boolean; busy: boolean; problem: string; save: (data: {sections: HomepageSection[]}) => void}) {
+function HomepageForm({initial, canWrite, busy, problem, save}: {initial: HomepageSection[]; canWrite: boolean; busy: boolean; problem: string; save: (data: HomepageUpdate) => void}) {
   const [rows,setRows] = useState([...initial].sort((a,b) => a.position-b.position));
-  return <form className="ad-form" onSubmit={event => {event.preventDefault(); save({sections:rows.map((row,position) => ({...row,position}))});}}>
+  const [lastAdded,setLastAdded] = useState<CustomHomepageKey>();
+  const original=new Map(initial.map(row=>[row.key,row]));
+  const remove=initial.flatMap(({key})=>!isDefaultHomepageKey(key)&&!rows.some(row=>row.key===key)?[key]:[]);
+  const sections=rows.map((row,position) => ({...row,position})).filter(row=>{
+    const previous=original.get(row.key);
+    return !previous || row.position!==previous.position || row.visible!==previous.visible ||
+      homepageFields.some(([field])=>row[field]!==previous[field]);
+  });
+  function addSection() {
+    const key:CustomHomepageKey=`custom-${crypto.randomUUID()}`;
+    setRows(previous=>[...previous,{key,position:previous.length,visible:true,heading:""}]);
+    setLastAdded(key);
+  }
+  return <form className="ad-form" onSubmit={event => {event.preventDefault(); save({sections,remove});}}>
     <Panel title="Homepage sections">
       {rows.length === 0 && <Empty>No homepage sections are configured.</Empty>}
       <ul className="ad-settings-list">{rows.map((row,index) => {
+        const key=row.key;
+        const builtIn=isDefaultHomepageKey(key);
+        const label=builtIn?homepageLabels[key]:row.heading||"Custom section";
         function setSection(update: Partial<HomepageSection>) {
           setRows(previous => previous.map(item => item.key === row.key ? {...item,...update} : item));
         }
         return <li key={row.key}>
           <div className="ad-settings-row">
-            <label className="ad-check"><input type="checkbox" disabled={!canWrite || busy} checked={row.visible} onChange={event => setSection({visible:event.target.checked})}/> {homepageLabels[row.key]}</label>
+            <label className="ad-check"><input type="checkbox" disabled={!canWrite || busy} checked={row.visible} onChange={event => setSection({visible:event.target.checked})}/> {label}</label>
             <div className="ad-row-actions">
-              <button type="button" className="ad-icon" aria-label={`Move ${homepageLabels[row.key]} up`} disabled={!canWrite || busy || index===0} onClick={() => setRows(move(rows,index,-1))}><ArrowUp size={17}/></button>
-              <button type="button" className="ad-icon" aria-label={`Move ${homepageLabels[row.key]} down`} disabled={!canWrite || busy || index===rows.length-1} onClick={() => setRows(move(rows,index,1))}><ArrowDown size={17}/></button>
+              <button type="button" className="ad-icon" aria-label={`Move ${label} up`} disabled={!canWrite || busy || index===0} onClick={() => setRows(move(rows,index,-1))}><ArrowUp size={17}/></button>
+              <button type="button" className="ad-icon" aria-label={`Move ${label} down`} disabled={!canWrite || busy || index===rows.length-1} onClick={() => setRows(move(rows,index,1))}><ArrowDown size={17}/></button>
+              {!builtIn && canWrite && <button type="button" className="ad-icon ad-danger" aria-label={`Remove ${label}`} disabled={busy} onClick={() => setRows(previous=>previous.filter(section=>section.key!==row.key))}><Trash2 size={17}/></button>}
             </div>
           </div>
-          <details className="ad-details ad-homepage-details">
-            <summary>Content for {homepageLabels[row.key].toLowerCase()}</summary>
-            <p className="ad-help">Leave a field empty to use the default content.</p>
-            <fieldset className="ad-fields" disabled={!canWrite || busy}>{homepageFields.map(([key,label,type,maxLength]) => <label key={key}>{label}
+          <details className="ad-details ad-homepage-details" open={row.key===lastAdded?true:undefined}>
+            <summary>Content for {builtIn?label.toLowerCase():label}</summary>
+            {builtIn && <p className="ad-help">Leave a field empty to use the default content.</p>}
+            <fieldset className="ad-fields" disabled={!canWrite || busy}>{homepageFields.filter(([key]) =>
+              !key.startsWith("image") || homepageImageAllowed(row.key)).map(([key,label,type,maxLength]) => <label key={key}>{label}
               {type === "textarea" ?
                 <textarea value={row[key] || ""} rows={2} maxLength={maxLength} onChange={event => setSection({[key]:event.target.value})}/> :
                 <input value={row[key] || ""} maxLength={maxLength} onChange={event => setSection({[key]:event.target.value})}/>}
@@ -124,16 +144,17 @@ function HomepageForm({initial, canWrite, busy, problem, save}: {initial: Homepa
           </details>
         </li>;
       })}</ul>
+      {canWrite && <button type="button" className="ad-button ad-secondary" disabled={busy || rows.length>=maxHomepageSections} onClick={addSection}><Plus size={16}/> Add homepage section</button>}
     </Panel>
-    <SaveFeedback {...{busy,problem,canWrite}}/>
+    <SaveFeedback {...{busy,problem,canWrite}} pristine={!sections.length && !remove.length}/>
   </form>;
 }
 
 export function HomepageSettings({canWrite}: {canWrite: boolean}) {
   const path = "/api/administration/homepage";
   const resource = useResource<{sections: HomepageSection[]}>(path);
-  const change = useSave<{sections: HomepageSection[]}>(path,resource.refresh);
-  return <><Heading title="Homepage" subtitle="Choose which sections appear on the public homepage and arrange their order."/>
+  const change = useSave<HomepageUpdate>(path,resource.refresh);
+  return <><Heading title="Homepage" subtitle="Manage content, visibility, and section order on the public homepage."/>
     <ResourceState {...resource} retry={resource.refresh}/><Feedback>{change.notice}</Feedback>
     {resource.data && <HomepageForm initial={resource.data.sections} canWrite={canWrite} {...change}/>}
   </>;

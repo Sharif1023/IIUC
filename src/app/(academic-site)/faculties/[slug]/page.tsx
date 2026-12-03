@@ -7,10 +7,11 @@ type Params = { params:Promise<{slug:string}> };
 export async function generateMetadata({params}:Params) {
   const {slug} = await params;
   const item = await readAcademicItem(slug,"faculty");
-  return item ? { title:item.title, description:item.description } : {};
+  return item ? publicMetadata(item) : {};
 }
 
 export default async function Page({params}:Params) {
   const {slug} = await params;
   return renderFaculty(slug);
 }
+import { publicMetadata } from "@/content/public-metadata";

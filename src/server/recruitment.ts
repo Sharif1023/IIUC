@@ -3,10 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { campusToday } from "@/content/public-archives";
 import { isOpenVacancy } from "@/content/recruitment";
 import { database } from "./db";
+import { synchronizePublicationSchedule } from "./cms-schedule";
 import { emailField, field, HttpError } from "./http";
 import { content, recruitmentApplications } from "./schema";
 
 export async function submitRecruitmentApplication(body: Record<string, unknown>) {
+  await synchronizePublicationSchedule();
   const vacancySlug = field(body, "vacancySlug", 120);
   const applicantName = field(body, "name", 100);
   const email = emailField(body);

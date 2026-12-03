@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Bell, BookOpen, Check, ClipboardList, FileText, Folder, LayoutGrid, Search, UserRound } from "lucide-react";
 import { api, errorMessage, useResource } from "./api";
+import { AuthenticatorSettings } from "./account-security";
 import { canOpen, formatDate, futureModules, initials, label, roleNames, viewTitles, type Application, type Content, type Notice, type SearchResult, type User, type View } from "./model";
 import { Button, DataState, Empty, Feedback, Modal, Panel, Stat, Title } from "./ui";
 
@@ -15,13 +16,13 @@ const descriptions: Partial<Record<View, string>> = {
   profile: "View account details and update your display name.",
 };
 function activeViews(user: User) {
-  return (Object.keys(descriptions) as View[]).filter((view) => canOpen(view, user.role));
+  return (Object.keys(descriptions) as View[]).filter((view) => canOpen(view, user));
 }
 export function Dashboard({ user, notices }: { user: User; notices: NoticeList }) {
-  const handlesApps = canOpen("applications", user.role) || canOpen("review", user.role);
-  const apps = useResource<{items: Application[]}>(handlesApps ? "/api/applications" : null);
-  const cms = useResource<{items: Content[]}>(canOpen("content", user.role) ? "/api/cms" : null);
-  const isApplicant = user.role === "applicant";
+  const applicationScope = canOpen("applications", user) ? "own" : canOpen("review", user) ? "review" : null;
+  const apps = useResource<{items: Application[]}>(applicationScope ? `/api/applications?scope=${applicationScope}` : null);
+  const cms = useResource<{items: Content[]}>(canOpen("content", user) ? "/api/cms" : null);
+  const isApplicant = applicationScope === "own";
   const unread = notices.data?.items.filter((notice) => !notice.read);
   const recent = notices.data?.items.slice(0, 3);
   return <>
@@ -29,7 +30,7 @@ export function Dashboard({ user, notices }: { user: User; notices: NoticeList }
     <Title heading={`Welcome, ${user.name}.`} text="Your university services and latest updates."/>
     <div className="pw-stats">
       <Stat icon={Bell} title="Unread notifications" value={unread?.length ?? "—"} href="/portal/notifications"/>
-      {handlesApps && <Stat icon={ClipboardList} title={isApplicant ? "My applications" : "Awaiting review"} value={(isApplicant ? apps.data?.items : apps.data?.items.filter((item) => item.status === "submitted"))?.length ?? "—"} href={isApplicant ? "/portal/applications" : "/portal/review"}/>}
+      {applicationScope && <Stat icon={ClipboardList} title={isApplicant ? "My applications" : "Awaiting review"} value={(isApplicant ? apps.data?.items : apps.data?.items.filter((item) => item.status === "submitted"))?.length ?? "—"} href={isApplicant ? "/portal/applications" : "/portal/review"}/>}
       {user.role === "superadmin" && <Stat icon={FileText} title="Published items" value={cms.data?.items.filter((item) => item.published).length ?? "—"} href="/portal/content"/>}
       <Stat icon={LayoutGrid} title="Available services" value={activeViews(user).length} href="/portal/modules"/>
     </div>
@@ -45,7 +46,7 @@ export function Dashboard({ user, notices }: { user: User; notices: NoticeList }
   </>;
 }
 export function ModuleDirectory({ user }: { user: User }) {
-  return <><Title heading="Module directory" text={`Services available to the ${roleNames[user.role].toLowerCase()} role and modules planned for future phases.`}/>
+  return <><Title heading="Module directory" text="Services available to your assigned roles and modules planned for future phases."/>
     <Panel title="Available services"><ul className="pw-list">{activeViews(user).map((view) => <li key={view}><span className="pw-item-icon"><LayoutGrid size={17}/></span><div><Link className="pw-text-link" href={`/portal/${view}`}>{viewTitles[view]} <ArrowRight size={13}/></Link><p>{descriptions[view]}</p></div></li>)}</ul></Panel>
     <Panel title="Planned modules"><ul className="pw-list">{futureModules[user.role].map((name) => <li key={name}><span className="pw-item-icon"><BookOpen size={17}/></span><strong>{name}</strong><span className="pw-chip pw-trailing">Planned</span></li>)}</ul></Panel>
   </>;
@@ -65,9 +66,10 @@ export function Profile({ user, onUpdated }: { user: User; onUpdated: (user: Use
   return <><Title heading="My profile" text="View your university account and update your display name."/><Panel title="Account details">
     <div className="pw-profile"><div className="pw-profile-id"><span className="pw-avatar pw-avatar-big">{initials(user.name)}</span><div><h3>{user.name}</h3><p>{roleNames[user.role]} portal</p></div></div>
     <form className="pw-form" onSubmit={submit}><label>Display name<input value={name} required maxLength={100} autoComplete="name" onChange={(event) => setName(event.target.value)}/></label>
-    <label>Email address<input type="email" value={user.email} readOnly/></label><label>Assigned role<input value={roleNames[user.role]} readOnly/></label>
+    <label>Email address<input type="email" value={user.email} readOnly/></label><label>Assigned roles<input value={user.roles.map(label).join(", ")} readOnly/></label>
+    {user.emailVerified===false && <Link className="pw-text-btn" href="/account/verify">Verify your email address</Link>}
     <Feedback error>{error}</Feedback><Feedback>{message}</Feedback><div><Button busy={busy} disabled={!name.trim() || name.trim() === user.name}>Save changes</Button></div></form></div>
-  </Panel></>;
+  </Panel><AuthenticatorSettings user={user} onUpdated={onUpdated}/></>;
 }
 export function Notifications({ notices }: { notices: NoticeList }) {
   const [unreadOnly, setUnreadOnly] = useState(false);

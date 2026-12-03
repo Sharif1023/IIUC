@@ -30,8 +30,8 @@ export const workflowPermissions: Record<WorkflowAction,string> = {
   schedule:"cms.publish", archive:"cms.publish", reopen:"cms.write",
 };
 export const transitions: Record<Status, WorkflowAction[]> = {
-  draft: ["submit"], review: ["approve", "return"], approved: ["publish", "schedule"],
-  scheduled: ["publish", "archive"], published: ["archive"], archived: ["reopen"],
+  draft: ["submit"], review: ["approve", "return"], approved: ["publish", "schedule", "return"],
+  scheduled: ["archive", "return"], published: ["archive"], archived: ["reopen"],
 };
 export const allStatuses: Status[] = ["draft","review","approved","scheduled","published","archived"];
 export function stateOf(item: Content): Status { return item.status || (item.published ? "published" : "draft"); }
@@ -60,7 +60,7 @@ export const presets: Preset[] = [
 type MetadataField = [key: string, label: string, type?: string];
 export const commonFields: MetadataField[] = [
   ["titleBn","Bengali title"],["descriptionBn","Bengali summary","textarea"],["bodyBn","Bengali body","textarea"],
-  ["category","Category"],["date","Publication or event date","date"],["image","Lead image URL"],
+  ["category","Category"],["date","Publication or event date","date"],["image","Lead image URL"],["imageAlt","Lead image alt text"],
 ];
 const academicFields: Record<string,MetadataField[]> = {
   faculty: [["department","Department references"],["contact","Contact details"]],

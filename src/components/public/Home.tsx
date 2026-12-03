@@ -6,7 +6,8 @@ import {ArrowRight,ArrowUpRight,BookMarked,Building2,CalendarDays,ChevronDown,Ch
 import {useLanguage} from "./Language";
 import {Modal} from "./Modal";
 import {useSiteConfig} from "./SiteConfig";
-import {publicImageSource,type HomepageCopy,type HomepageSection} from "@/content/site-settings";
+import {mediaReference} from "@/content/editorial";
+import {isDefaultHomepageKey,publicImageSource,type DefaultHomepageKey,type HomepageCopy,type HomepageSection} from "@/content/site-settings";
 import type {ContentItem as StoredContentItem} from "@/server/content";
 type ContentItem = Pick<StoredContentItem,"id"|"slug"|"kind"|"title"|"description"|"meta">;
 
@@ -27,7 +28,7 @@ function HomeHero({copy}:{copy:HomepageCopy}){
  const heading=t(custom.heading||"",custom.headingBn||custom.heading||"");
  const image=publicImageSource(custom.imageUrl);
  return <section className="au-hero" aria-roledescription="carousel" aria-label={t("Campus highlights","ক্যাম্পাসের বিশেষ আয়োজন")}>
- <Image key={s.img} src={image||"/images/"+s.img+".webp"} alt={image?custom.imageAlt||"":s.alt} fill sizes="100vw" priority={index===0} className="hero-photo"/>
+ <Image key={s.img} src={image||"/images/"+s.img+".webp"} alt={image?custom.imageAlt||"":s.alt} unoptimized={Boolean(mediaReference(image))} fill sizes="100vw" priority={index===0} className="hero-photo"/>
  <div className="hero-shade"/><div className="au-wrap hero-inner"><div className="hero-copy" aria-live="polite"><Kicker>{tr(s.label)}</Kicker><h1>{heading||<>{tr(s.first)}<br/><em>{tr(s.second)}</em></>}</h1><p>{t(custom.description||s.desc[0],custom.descriptionBn||custom.description||s.desc[1])}</p>
  <div className="hero-actions"><Link className="au-button gold" href={s.url}>{tr(s.cta)}<ArrowUpRight size={16}/></Link><Link className="au-button glass" href="/explore/galleries/virtual-campus-tour"><Play size={14} fill="currentColor"/>{t("Virtual Tour","ভার্চুয়াল ভ্রমণ")}</Link></div></div>
  <div className="hero-bottom"><div className="slide-controls"><button onClick={()=>change(-1)} aria-label={t("Previous slide","আগের স্লাইড")}><ChevronLeft/></button><button onClick={()=>change(1)} aria-label={t("Next slide","পরের স্লাইড")}><ChevronRight/></button>
@@ -36,6 +37,7 @@ function HomeHero({copy}:{copy:HomepageCopy}){
 }
 function Notices({items,copy}:{items:ContentItem[];copy:HomepageCopy}) {
  const {t,language}=useLanguage(),[n,setN]=useState(0),[paused,setPaused]=useState(false),[hovered,setHovered]=useState(false);
+ const description=t(copy.description||"",copy.descriptionBn||copy.description||"");
  const item=items.length?items[n%items.length]:undefined;
  useEffect(()=>{
    if(paused || hovered || items.length<2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -46,7 +48,8 @@ function Notices({items,copy}:{items:ContentItem[];copy:HomepageCopy}) {
  return <div className="notice-strip" onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)} onFocusCapture={()=>setHovered(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget))setHovered(false);}}><div className="au-wrap notice-row"><span className="notice-label"><Megaphone size={17}/>{t(copy.heading||"Notice Board",copy.headingBn||copy.heading||"নোটিশ বোর্ড")}</span>
  <div aria-live={paused?"polite":"off"} className="notice-title">{item?<Link href={linkTo(item)}>{language==="bn"?item.meta.titleBn||item.title:item.title}</Link>:t("No published notices.","প্রকাশিত নোটিশ নেই।")}</div>
  {items.length>1&&<div className="notice-cycle"><button aria-label={paused?t("Resume notices","নোটিশ চালু করুন"):t("Pause notices","নোটিশ থামান")} onClick={()=>setPaused(!paused)}>{paused?<Play size={12}/>:<Pause size={12}/>}</button><button aria-label={t("Previous notice","আগের নোটিশ")} onClick={()=>advance(-1)}><ChevronLeft size={15}/></button><button aria-label={t("Next notice","পরের নোটিশ")} onClick={()=>advance(1)}><ChevronRight size={15}/></button></div>}
- <TextLink href="/explore/notices">{t("All notices","সব নোটিশ")}</TextLink></div></div>;
+ <TextLink href="/explore/notices">{t("All notices","সব নোটিশ")}</TextLink></div>
+ {description&&<p className="au-wrap section-summary">{description}</p>}</div>;
 }
 function Finder({copy}:{copy:HomepageCopy}){
  const {t}=useLanguage();
@@ -56,6 +59,18 @@ function Finder({copy}:{copy:HomepageCopy}){
 }
 function GroupHeading({kicker,title,href,more,description}:{kicker:string;title:string;href?:string;more?:string;description?:string}){
  return <div className="group-heading"><div><Kicker>{kicker}</Kicker><h2>{title}</h2>{description&&<p className="section-summary">{description}</p>}</div>{href&&more&&<TextLink href={href}>{more}</TextLink>}</div>;
+}
+function CustomSection({section}:{section:HomepageSection}) {
+ const {t}=useLanguage();
+ const image=publicImageSource(section.imageUrl);
+ const heading=t(section.heading||"",section.headingBn||section.heading||"");
+ const description=t(section.description||"",section.descriptionBn||section.description||"");
+ return <section className={image?"au-about":"au-wrap editorial-section"} id={section.key} aria-labelledby={`${section.key}-title`}>
+  <div className={image?"au-wrap about-grid":undefined}>
+   {image&&<div className="about-frame"><Image src={image} alt={section.imageAlt||""} fill sizes="(max-width:680px) 90vw, 45vw" unoptimized={Boolean(mediaReference(image))}/></div>}
+   <div><h2 id={`${section.key}-title`}>{heading}</h2>{description&&<p className="section-summary">{description}</p>}</div>
+  </div>
+ </section>;
 }
 export function Home({items,today}:{items:ContentItem[];today:string}){
  const {t,language}=useLanguage(),[film,setFilm]=useState(false);
@@ -67,18 +82,20 @@ export function Home({items,today}:{items:ContentItem[];today:string}){
  const testimonial=of("testimonial")[0],vice=get("vice-chancellors-message"),featured=events.find(e=>e.meta.featured==="true"),about=get("our-university"),intake=get("spring-intake");
  function list(arr:ContentItem[]){return arr.map(i=><Link key={i.id} className="editorial-row" href={linkTo(i)}><span>{title(i)}</span><ArrowUpRight size={17}/></Link>);}
  const editorial=items.filter(item=>item.meta.homepage==="true");
- const configured=(key:HomepageSection["key"]):HomepageCopy=>homepage.find(section=>section.key===key)||{};
- function heading(key:HomepageSection["key"],en:string,bn:string) {
+ const configured=(key:DefaultHomepageKey):HomepageCopy=>homepage.find(section=>section.key===key)||{};
+ function heading(key:DefaultHomepageKey,en:string,bn:string) {
   const copy=configured(key);
   return t(copy.heading||en,copy.headingBn||copy.heading||bn);
  }
- function description(key:HomepageSection["key"],en="",bn="") {
+ function description(key:DefaultHomepageKey,en="",bn="") {
   const copy=configured(key);
   return t(copy.description||en,copy.descriptionBn||copy.description||bn);
  }
  const intro=configured("about");
  const introImage=publicImageSource(intro.imageUrl);
- const sections:Record<HomepageSection["key"],ReactNode>={
+ const campus=configured("campus");
+ const campusImage=publicImageSource(campus.imageUrl);
+ const sections:Record<DefaultHomepageKey,ReactNode>={
   hero:<HomeHero copy={configured("hero")}/>,
   notices:<Notices items={notices} copy={configured("notices")}/>,
   finder:<Finder copy={configured("finder")}/>,
@@ -89,19 +106,19 @@ export function Home({items,today}:{items:ContentItem[];today:string}){
  ].map(([href,img,en,bn,name,nameBn])=><Link className="path-card" key={href} href={href}><Image src={"/images/"+img+".webp"} fill sizes="(max-width:700px) 95vw, 33vw" alt=""/><div><small>{t(en,bn)}</small><h3>{t(name,nameBn)}</h3></div><span><ArrowUpRight size={19}/></span></Link>)}</div></section>
   ),
   about:(
- <section className="au-about"><div className="au-wrap about-grid"><div className="about-frame"><Image src={introImage||"/images/courtyard.webp"} alt={introImage?intro.imageAlt||"":t("Trees beside the courtyard's brick arcades","ইটের খিলান ও গাছঘেরা প্রাঙ্গণ")} fill sizes="(max-width:760px) 90vw, 45vw"/></div><div><Kicker>{t("About the university","বিশ্ববিদ্যালয় পরিচিতি")}</Kicker><h2>{heading("about","Learning at Alderwick","আল্ডারউইকে শিক্ষা")}</h2><p>{description("about",about?.description||"Explore the university and its learning community.",about?.meta.descriptionBn||"বিশ্ববিদ্যালয় ও শিক্ষার পরিবেশ ঘুরে দেখুন।")}</p>{list([get("learning-at-alderwick"),get("community-design-showcase"),vice,...of("partner").slice(0,1)].filter((v):v is ContentItem=>!!v))}<TextLink href="/explore/about">{t("About Alderwick","আল্ডারউইক সম্পর্কে")}</TextLink></div></div>
+ <section className="au-about"><div className="au-wrap about-grid"><div className="about-frame"><Image src={introImage||"/images/courtyard.webp"} unoptimized={Boolean(mediaReference(introImage))} alt={introImage?intro.imageAlt||"":t("Trees beside the courtyard's brick arcades","ইটের খিলান ও গাছঘেরা প্রাঙ্গণ")} fill sizes="(max-width:760px) 90vw, 45vw"/></div><div><Kicker>{t("About the university","বিশ্ববিদ্যালয় পরিচিতি")}</Kicker><h2>{heading("about","Learning at Alderwick","আল্ডারউইকে শিক্ষা")}</h2><p>{description("about",about?.description||"Explore the university and its learning community.",about?.meta.descriptionBn||"বিশ্ববিদ্যালয় ও শিক্ষার পরিবেশ ঘুরে দেখুন।")}</p>{list([get("learning-at-alderwick"),get("community-design-showcase"),vice,...of("partner").slice(0,1)].filter((v):v is ContentItem=>!!v))}<TextLink href="/explore/about">{t("About Alderwick","আল্ডারউইক সম্পর্কে")}</TextLink></div></div>
  <div className="au-wrap stats" aria-label={t("Published university directory statistics","প্রকাশিত বিশ্ববিদ্যালয় তথ্যের পরিসংখ্যান")}>{[[Landmark,faculties.length,t("Faculties","অনুষদ")],[GraduationCap,programs.length,t("Academic programs","একাডেমিক প্রোগ্রাম")],[FlaskConical,research.filter(i=>i.meta.category==="Research Centers").length,t("Research centers","গবেষণা কেন্দ্র")],[BookMarked,research.filter(i=>i.meta.category==="Academic Journals").length,t("Academic journals","একাডেমিক জার্নাল")]].map(([Icon,n,label])=>{const Mark=Icon as typeof Landmark;return <div key={String(label)}><Mark size={23}/><strong>{Number(n).toLocaleString(language==="bn"?"bn-BD":"en-US")}</strong><span>{String(label)}</span></div>;})}</div></section>
   ),
   news:(
  <section className="au-wrap editorial-section"><GroupHeading kicker={t("From the university","বিশ্ববিদ্যালয় থেকে")} title={heading("news","News & announcements","সংবাদ ও ঘোষণা")} description={description("news")} href="/explore/news" more={t("All university news","সব সংবাদ")}/>
- <div className="story-grid">{news.map(i=><Link className="news-card" href={linkTo(i)} key={i.id}><div className="news-image"><Image src={publicImageSource(i.meta.image)||"/images/campus.webp"} alt="" fill sizes="(max-width:700px) 90vw, 32vw"/></div><small>{i.meta.category} <b>·</b> {i.meta.date&&date(i.meta.date,{day:"numeric",month:"short",year:"numeric"})}</small><h3>{title(i)}</h3><p>{desc(i)}</p></Link>)}</div>
+ <div className="story-grid">{news.map(i=><Link className="news-card" href={linkTo(i)} key={i.id}><div className="news-image"><Image src={publicImageSource(i.meta.image)||"/images/campus.webp"} unoptimized={Boolean(mediaReference(i.meta.image))} alt={i.meta.imageAlt||""} fill sizes="(max-width:700px) 90vw, 32vw"/></div><small>{i.meta.category} <b>·</b> {i.meta.date&&date(i.meta.date,{day:"numeric",month:"short",year:"numeric"})}</small><h3>{title(i)}</h3><p>{desc(i)}</p></Link>)}</div>
  <div className="events-grid"><div><Kicker>{t("Notice board","নোটিশ বোর্ড")}</Kicker><h2>{t("Important announcements","গুরুত্বপূর্ণ ঘোষণা")}</h2>{list(notices.slice(0,3))}</div><div><Kicker>{t("University calendar","বিশ্ববিদ্যালয় ক্যালেন্ডার")}</Kicker><h2>{t("Upcoming events","আসন্ন অনুষ্ঠান")}</h2>{!events.length&&<p>{t("No upcoming events are scheduled.","আসন্ন কোনো অনুষ্ঠান নির্ধারিত নেই।")}</p>}{events.slice(0,3).map(i=><Link className="event-row" href={linkTo(i)} key={i.id}><span className="date-block">{i.meta.date?<><small>{date(i.meta.date,{month:"short"})}</small><b>{date(i.meta.date,{day:"numeric"})}</b></>:<CalendarDays/>}</span><span><strong>{title(i)}</strong><small>{i.id===featured?.id?t("Featured event","বিশেষ অনুষ্ঠান")+" · ":""}{i.meta.location}</small></span><ArrowUpRight size={17}/></Link>)}</div></div></section>
   ),
   academic:(
  <section className="academic-band"><div className="au-wrap editorial-section"><GroupHeading kicker={t("Academic life","শিক্ষাঙ্গন")} title={heading("academic","Faculties & research","অনুষদ ও গবেষণা")} description={description("academic")}/><div className="academic-cols"><div><Landmark/><h3>{t("Faculties & departments","অনুষদ ও বিভাগ")}</h3>{list(faculties)}<TextLink href="/explore/academics?kind=program">{t("All academic programs","সব একাডেমিক প্রোগ্রাম")}</TextLink></div><div><Microscope/><h3>{t("Research & publications","গবেষণা ও প্রকাশনা")}</h3>{research.map(i=><Link key={i.id} className="editorial-row" href={linkTo(i)}><span><small>{i.meta.category}</small>{title(i)}</span><ArrowUpRight size={16}/></Link>)}</div></div></div></section>
   ),
   campus:(
- <section className="au-wrap editorial-section campus"><GroupHeading kicker={t("Beyond the classroom","শ্রেণিকক্ষের বাইরে")} title={heading("campus","The campus experience","ক্যাম্পাস জীবনের অভিজ্ঞতা")} description={description("campus")} href="/explore/campus-life" more={t("Campus & facilities","ক্যাম্পাস ও সুযোগ-সুবিধা")}/><div className="campus-grid"><button className="film-card" onClick={()=>setFilm(true)}><Image src="/images/community.webp" alt="" fill sizes="(max-width:760px) 95vw, 50vw"/><span className="film-play"><Play size={22} fill="currentColor"/></span><strong>{t("Campus on film","চলচ্চিত্রে ক্যাম্পাস")}</strong></button><div className="campus-links">{[[Images,"Photo gallery","ফটো গ্যালারি","/explore/galleries/campus-in-pictures"],[Video,"Video gallery","ভিডিও গ্যালারি","/explore/galleries/campus-on-film"],[Compass,"Virtual campus tour","ভার্চুয়াল ক্যাম্পাস ভ্রমণ","/explore/galleries/virtual-campus-tour"],[UsersRound,"Alumni highlights","প্রাক্তন শিক্ষার্থীদের গল্প","/explore/alumni"],[Building2,"University leadership","বিশ্ববিদ্যালয় নেতৃত্ব","/explore/leadership"]].map(([Icon,en,bn,url])=>{const Mark=Icon as typeof Images;return <Link key={String(url)} href={String(url)}><Mark size={21}/>{t(String(en),String(bn))}<ArrowUpRight size={16}/></Link>;})}</div></div>{testimonial&&<blockquote><p>{desc(testimonial)}</p><cite>{t("Student voices · Fictional demo reflection","শিক্ষার্থীর কণ্ঠ · নমুনা অভিজ্ঞতা")}</cite></blockquote>}</section>
+ <section className="au-wrap editorial-section campus"><GroupHeading kicker={t("Beyond the classroom","শ্রেণিকক্ষের বাইরে")} title={heading("campus","The campus experience","ক্যাম্পাস জীবনের অভিজ্ঞতা")} description={description("campus")} href="/explore/campus-life" more={t("Campus & facilities","ক্যাম্পাস ও সুযোগ-সুবিধা")}/><div className="campus-grid"><button className="film-card" onClick={()=>setFilm(true)}><Image src={campusImage||"/images/community.webp"} unoptimized={Boolean(mediaReference(campusImage))} alt={campusImage?campus.imageAlt||"":""} fill sizes="(max-width:760px) 95vw, 50vw"/><span className="film-play"><Play size={22} fill="currentColor"/></span><strong>{t("Campus on film","চলচ্চিত্রে ক্যাম্পাস")}</strong></button><div className="campus-links">{[[Images,"Photo gallery","ফটো গ্যালারি","/explore/galleries/campus-in-pictures"],[Video,"Video gallery","ভিডিও গ্যালারি","/explore/galleries/campus-on-film"],[Compass,"Virtual campus tour","ভার্চুয়াল ক্যাম্পাস ভ্রমণ","/explore/galleries/virtual-campus-tour"],[UsersRound,"Alumni highlights","প্রাক্তন শিক্ষার্থীদের গল্প","/explore/alumni"],[Building2,"University leadership","বিশ্ববিদ্যালয় নেতৃত্ব","/explore/leadership"]].map(([Icon,en,bn,url])=>{const Mark=Icon as typeof Images;return <Link key={String(url)} href={String(url)}><Mark size={21}/>{t(String(en),String(bn))}<ArrowUpRight size={16}/></Link>;})}</div></div>{testimonial&&<blockquote><p>{desc(testimonial)}</p><cite>{t("Student voices · Fictional demo reflection","শিক্ষার্থীর কণ্ঠ · নমুনা অভিজ্ঞতা")}</cite></blockquote>}</section>
   ),
   admissions:(
  <section className="admissions-band">
@@ -127,6 +144,7 @@ export function Home({items,today}:{items:ContentItem[];today:string}){
  };
  return <main id="main-content" className="au-home">
  {!homepage.some(section=>section.key==="hero"&&section.visible)&&<h1 className="sr-only">{t(settings.name,settings.nameBn)}</h1>}
- {homepage.filter(section=>section.visible).map(section=><Fragment key={section.key}>{sections[section.key]}</Fragment>)}
+ {homepage.filter(section=>section.visible).map(section=>isDefaultHomepageKey(section.key)?
+  <Fragment key={section.key}>{sections[section.key]}</Fragment>:<CustomSection key={section.key} section={section}/>)}
  {film&&<Modal title={t("Campus on film","চলচ্চিত্রে ক্যাম্পাস")} close={()=>setFilm(false)}><video className="campus-film" controls autoPlay muted playsInline poster="/images/courtyard.webp"><source src="/images/campus-film.mp4" type="video/mp4"/><track default kind="captions" srcLang="en" label="English" src="/images/campus-film.vtt"/></video></Modal>}</main>;
 }

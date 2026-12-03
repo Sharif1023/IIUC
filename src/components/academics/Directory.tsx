@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { mediaReference } from "@/content/editorial";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Search, UserRound } from "lucide-react";
 import type { PublicSeedItem } from "@/content/public-seed";
@@ -88,7 +89,7 @@ export function AcademicDirectoryPage({ directory, track, items, options, filter
               ? [item.meta.award, item.meta.level, item.meta.duration, item.meta.credits && item.meta.credits + t(" credits", " ক্রেডিট"), item.meta.delivery]
               : [item.meta.faculty, item.meta.designation];
             return <Link className="ac-result" key={item.slug} href={academicHref(item)}>
-              {directory === "people" && <div className="ac-result-image">{img ? <Image src={img} fill sizes="105px" alt=""/> : <UserRound size={26} aria-hidden/>}</div>}
+              {directory === "people" && <div className="ac-result-image">{img ? <Image src={img} unoptimized={Boolean(mediaReference(img))} fill sizes="105px" alt=""/> : <UserRound size={26} aria-hidden/>}</div>}
               <div>
                 <h3>{title}</h3>
                 <p>{t(item.description, item.meta.descriptionBn || item.description)}</p>

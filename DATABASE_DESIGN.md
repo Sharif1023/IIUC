@@ -1,6 +1,6 @@
 # Database design
 
-The authoritative table definitions live in `src/server/schema.ts`. `src/server/migrations.ts` contains the ordered SQL migrations. Deployment and local demonstration use the same PostgreSQL schema.
+The core tables live in `src/server/schema.ts`. Phase 3 adds `schema-identity.ts`, `schema-content.ts` and `schema-institution.ts`, with ordered additive migrations assembled by `db.ts`. Deployment and local demonstration use the same PostgreSQL schema.
 
 ## Implemented relations
 
@@ -36,9 +36,21 @@ The authoritative table definitions live in `src/server/schema.ts`. `src/server/
 
 The application change, audit entry and associated notifications commit together. Draft updates lock the owned row. Decisions update a record only while its status is submitted. The subscriber address key makes repeated subscriptions idempotent. Existing publications are preserved when seed data is reloaded.
 
-## Future relations
+## Phase 3 relations
 
-| Domain | Proposed entities | Dependency |
+| Domain | Model and source of truth |
+| --- | --- |
+| Identity | Account state, roles, permissions, user and role grants, login history and one-use credential tokens reference the original users and sessions |
+| Institution | Campuses, faculties, departments, divisions, leadership and staff or faculty profiles use stable keys. Employee and student rows use the same user identity |
+| Academic | Programs point to their catalog records. Courses use unique codes. Curricula, course membership, terms, calendar events, class sections and schedules use foreign keys |
+| Publication | Editorial revisions and transitions attach to a stable content item. The live content row reflects the active released revision. Reversible archival keeps references valid |
+| Media | Optimized bytes and links persist in the media library. Revision-to-media references control reuse and public visibility |
+| Configuration | University and website settings, nested navigation entries and ordered homepage sections persist independently of private identity settings |
+| ERP foundations | Existing admissions and notifications share the user and catalog records. New linked tables provide enrollment, attendance, exams and results, fees and scholarships, financial transactions, payroll, library circulation, inventory, hostel, transport, research participation and approvals |
+
+## Later operational workflows
+
+| Domain | Workflow scope | Dependency |
 | --- | --- | --- |
 | Academic structure | Faculties, departments, programs, curriculum versions, courses, terms | Stable program mapping and ownership |
 | Enrollment | Student profiles, cohorts, course offerings, registrations | Accepted application handover and approved catalog |
@@ -47,4 +59,4 @@ The application change, audit entry and associated notifications commit together
 | Workforce | Employee profiles, appointments, leave requests, payroll periods | Verified staff identity and cost centers |
 | Operations | Library items, copies, borrowers, loans, rooms, service requests | User identity and unit ownership |
 
-These proposed entities belong to later migrations after their workflows, retention rules and ownership policies are approved. Database backup, real institutional migration and recovery tests are deployment activities.
+Later workflows will build on the Phase 3 foundation tables. Add further migrations as needed after approving workflow, retention and ownership rules. Database backup, institutional data migration and recovery tests are deployment activities.

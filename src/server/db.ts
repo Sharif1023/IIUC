@@ -17,7 +17,7 @@ import * as identity from "./schema-identity";
 import * as editorial from "./schema-content";
 import * as institution from "./schema-institution";
 import { migrations } from "./migrations";
-import { institutionMigration } from "./migration-institution";
+import { curriculumProjectionMigration, homepageCopyMigration, institutionMigration } from "./migration-institution";
 import { identityMigration } from "./migration-identity";
 import { contentMigration } from "./migration-content";
 import { hashPassword } from "./password";
@@ -72,7 +72,7 @@ async function bootstrap(db: Database) {
     if (process.env.DATABASE_URL) await tx.execute(sql`SELECT pg_advisory_xact_lock(731912806)`);
     await tx.execute(sql`CREATE TABLE IF NOT EXISTS schema_migrations (version int PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
     const versions = await tx.select({version: sql<number>`version`}).from(sql`schema_migrations`);
-    for (const migration of [...migrations,identityMigration,contentMigration,institutionMigration]) {
+    for (const migration of [...migrations,identityMigration,contentMigration,institutionMigration,homepageCopyMigration,curriculumProjectionMigration]) {
       if (versions.some(row => row.version === migration.version)) continue;
       for (const statement of migration.statements) await tx.execute(sql.raw(statement));
       await tx.execute(sql`INSERT INTO schema_migrations(version) VALUES (${migration.version})`);
@@ -105,7 +105,10 @@ async function bootstrap(db: Database) {
       if (!existing) await tx.insert(schema.users).values({id:randomUUID(), email:bootstrapEmail, name:"Site Administrator",
         passwordHash:await hashPassword(bootstrapPassword), role:"superadmin"});
     }
-    await tx.execute(sql`INSERT INTO students(user_id) SELECT id FROM users WHERE role='student' ON CONFLICT DO NOTHING`);
+    await tx.execute(sql`INSERT INTO students(user_id) SELECT u.id FROM users u WHERE u.role='student'
+      AND (NOT EXISTS(SELECT 1 FROM identity_accounts a WHERE a.user_id=u.id)
+        OR EXISTS(SELECT 1 FROM identity_user_roles r WHERE r.user_id=u.id AND r.role_code='student'))
+      ON CONFLICT DO NOTHING`);
     await tx.execute(sql`INSERT INTO employees(user_id) SELECT id FROM users
       WHERE role IN ('teacher','department','admin','exam','finance','hr','library','superadmin') ON CONFLICT DO NOTHING`);
   });

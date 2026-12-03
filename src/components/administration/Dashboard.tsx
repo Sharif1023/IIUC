@@ -23,7 +23,7 @@ export type DashboardData = {
   activity: {id: string; action: string; actorName: string | null; createdAt: string}[];
   notifications: {id: string; title: string; body?: string; createdAt: string}[];
   permissions: string[];
-  available?: {finance: boolean; admissions: boolean; activity: boolean};
+  available?: {finance: boolean; admissions: boolean; activity: boolean; approvals?: boolean};
 };
 
 export function Dashboard({user, initial}: {user: ConsoleUser; initial?: DashboardData}) {
@@ -43,7 +43,8 @@ export function Dashboard({user, initial}: {user: ConsoleUser; initial?: Dashboa
     {data && <>
       <section className="ad-metrics" aria-label="University statistics">
         {metrics.filter(([key]) => data.metrics[key] != null &&
-          (data.available?.admissions !== false || (key!=="applications" && key!=="pendingApprovals"))).map(([key,label,Icon]) =>
+          (key!=="applications" || data.available?.admissions !== false) &&
+          (key!=="pendingApprovals" || data.available?.approvals !== false)).map(([key,label,Icon]) =>
           <article className="ad-metric" key={key}><Icon size={20}/><strong>{data.metrics[key]?.toLocaleString()}</strong><span>{label}</span></article>)}
       </section>
       <div className="ad-panel-grid">

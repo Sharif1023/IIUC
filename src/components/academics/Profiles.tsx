@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
+import { PublicationBody } from "@/components/explore/PublicationExtras";
 import { ShareLinks } from "@/components/public/ShareLinks";
 import { useLanguage } from "@/components/public/Language";
 import type { PublicSeedItem } from "@/content/public-seed";
@@ -56,7 +57,7 @@ export function ProgramProfile({ item, department, coordinator }:{item: PublicSe
       </aside>
       <div>
         <Section id="overview" heading={["Overview", "পরিচিতি"]}>
-          <Copy value={item.body} bengali={meta.bodyBn} fallback={["Explore the published program information.", "প্রকাশিত প্রোগ্রামের তথ্য দেখুন।"]}/>
+          <PublicationBody body={item.body} meta={meta} fallback={["Explore the published program information.", "প্রকাশিত প্রোগ্রামের তথ্য দেখুন।"]}/>
           <DetailFacts facts={[
             {label:["Degree type", "ডিগ্রির ধরন"], value:meta.award},
             {label:["Department", "বিভাগ"], value:department?.title || meta.departmentName || meta.faculty, link:departmentPath},
@@ -85,6 +86,7 @@ export function ProgramProfile({ item, department, coordinator }:{item: PublicSe
 }
 
 const personTopics = [
+  ["profile-overview", "Profile overview", "প্রোফাইলের পরিচিতি"],
   ["qualifications", "Educational qualifications", "শিক্ষাগত যোগ্যতা"],
   ["experience", "Professional experience", "পেশাগত অভিজ্ঞতা"],
   ["research", "Research interests", "গবেষণার আগ্রহ"],
@@ -119,20 +121,21 @@ export function PersonProfile({ item, department }: { item: PublicSeedItem; depa
   const { meta } = item;
   const title = [item.title, meta.titleBn || item.title] as const;
   const sections = parseSections(meta.sections);
+  const topics = item.body || meta.bodyBn || meta.richText ? personTopics : personTopics.slice(1);
   const email = meta.email && /^[a-z\d.!#$%&'*+\-/=?^_{}|~]+@[a-z\d.-]+\.[a-z]+$/i.test(meta.email) ? meta.email : undefined;
   return <main id="main-content" className="ac-main">
     <AcademicHero title={title} description={[item.description, meta.descriptionBn || item.description]} image={meta.image} portrait
       crumbs={[{label:["Faculty & staff directory","শিক্ষক ও কর্মী নির্দেশিকা"],href:"/people"},{label:title}]}/>
     <div className="au-wrap ac-detail-layout">
-      <aside className="ac-sidebar"><SectionLinks links={personTopics} ariaLabel={["Profile sections","প্রোফাইলের বিভাগ"]}/><span className="ac-demo">{t("Editable demonstration profile", "সম্পাদনাযোগ্য নমুনা প্রোফাইল")}</span></aside>
+      <aside className="ac-sidebar"><SectionLinks links={topics} ariaLabel={["Profile sections","প্রোফাইলের বিভাগ"]}/><span className="ac-demo">{t("Editable demonstration profile", "সম্পাদনাযোগ্য নমুনা প্রোফাইল")}</span></aside>
       <div>
         <DetailFacts facts={[
           {label:["Name", "নাম"],value:meta.displayName || t(...title)},
           {label:["Designation","পদবী"],value:meta.designation},
           {label:["Department","বিভাগ"],value:department?.title || meta.departmentName,link:department ? "/departments/" + department.slug : "/departments"},
         ]}/>
-        {personTopics.map(([id, label, bn]) => <Section id={id} heading={[label,bn]} key={id}>
-          {id === "scholarly-profiles" ? <dl className="ac-identifier-list">
+        {topics.map(([id, label, bn]) => <Section id={id} heading={[label,bn]} key={id}>
+          {id === "profile-overview" ? <PublicationBody body={item.body} meta={meta}/> : id === "scholarly-profiles" ? <dl className="ac-identifier-list">
             {scholarlyProfiles.map(([field,name,domains]) => {
               const href = externalProfile(meta[field], domains);
               return <div key={field}><dt>{name}</dt><dd>{href
