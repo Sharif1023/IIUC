@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight, FileText, Plus } from "lucide-react";
 import { api, errorMessage, useResource } from "./api";
+import { FormalAdmissions } from "./formal-admissions";
 import { formatDate, label, type Application, type ApplicationStatus, type Content } from "./model";
 import { Button, DataState, Empty, Feedback, Filter, Modal, Panel, Table, Title } from "./ui";
 
@@ -57,23 +58,28 @@ function ApplicationDetails({ item, review, onClose, onSaved }: { item: Applicat
     <Feedback error>{error}</Feedback>
   </Modal>;
 }
-export function Applications({ review = false, canDecide = false, initialProgram, initialDraft }: { review?: boolean; canDecide?:boolean; initialProgram?: string; initialDraft?: string }) {
-  const resource = useResource<{ items: Application[] }>(`/api/applications?scope=${review ? "review" : "own"}`);
+export function Applications({ review = false, canDecide = false, canRecordPayment = false, initialProgram, initialDraft, formalAdmissions = false }: {
+  review?: boolean; canDecide?:boolean; canRecordPayment?:boolean; initialProgram?: string; initialDraft?: string; formalAdmissions?:boolean;
+}) {
+  const resource = useResource<{ items: (Application & {formal?:boolean})[] }>(`/api/applications?scope=${review ? "review" : "own"}`);
   const [text, setText] = useState("");
   const [status, setStatus] = useState("");
   const [edit, setEdit] = useState<Application | "new" | null>(initialProgram && !initialDraft && !review ? "new" : null);
+  const [openingPrefill,setOpeningPrefill]=useState(Boolean(initialProgram&&!initialDraft&&!review));
   const [requestedDraft, setRequestedDraft] = useState(initialDraft);
   const [open, setOpen] = useState<Application | null>(null);
   const [message, setMessage] = useState("");
-  const matches = resource.data?.items.filter((item) => (!status || item.status === status) && `${item.programTitle} ${item.applicantName}`.toLowerCase().includes(text.trim().toLowerCase())) ?? [];
-  const linkedDraft = !review && requestedDraft && resource.data?.items.find((item) => item.id === requestedDraft && item.status === "draft");
-  const selectedEdit = edit || linkedDraft;
-  function closeEditor() { setEdit(null); setRequestedDraft(undefined); }
+  const matches = resource.data?.items.filter((item) => !(formalAdmissions&&item.formal) && (!status || item.status === status) && `${item.programTitle} ${item.applicantName}`.toLowerCase().includes(text.trim().toLowerCase())) ?? [];
+  const linkedDraft = !review && requestedDraft && resource.data?.items.find((item) => item.id === requestedDraft && item.status === "draft" && !(formalAdmissions&&item.formal));
+  const selectedEdit = (formalAdmissions&&openingPrefill&&edit==="new"?null:edit) || linkedDraft;
+  function closeEditor() { setEdit(null); setRequestedDraft(undefined); setOpeningPrefill(false); }
   function saved(value: string) { closeEditor(); setOpen(null); setMessage(value); resource.refresh(); }
   return <>
-    <Title heading={review ? "Application review" : "My applications"} text={review ? (canDecide?"Review submitted applications and record an admissions decision.":"Browse submitted admissions applications.") : "Prepare an application and follow its progress."} action={!review && <Button onClick={() => { setMessage(""); setEdit("new"); }}><Plus size={16}/> New application</Button>}/>
+    <Title heading={review ? "Application review" : "My applications"} text={review ? (canDecide?"Review submitted applications and record an admissions decision.":"Browse submitted admissions applications.") : "Prepare an application and follow its progress."} action={!review && <Button onClick={() => { setMessage(""); setOpeningPrefill(false); setEdit("new"); }}><Plus size={16}/> New application</Button>}/>
     <Feedback>{message}</Feedback>
-    {requestedDraft && resource.data && !linkedDraft && <Feedback error>This draft is unavailable for editing. Choose a record below.</Feedback>}
+    {requestedDraft && resource.data && !linkedDraft && !formalAdmissions && <Feedback error>This draft is unavailable for editing. Choose a record below.</Feedback>}
+    {formalAdmissions&&<FormalAdmissions review={review} canDecide={canDecide} canRecordPayment={canRecordPayment}
+      initialProgram={initialProgram} initialDraft={initialDraft} onChanged={resource.refresh}/>}
     <Panel title={review ? "Admissions records" : "Application records"}>
       <Filter text={text} setText={setText} value={status} setValue={setStatus} options={[{ value: "", label: "All statuses" }, ...options]} placeholder="Search applications" label="Filter by status"/>
       <DataState {...resource} retry={resource.refresh}/>

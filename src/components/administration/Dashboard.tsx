@@ -33,7 +33,7 @@ export function Dashboard({user, initial}: {user: ConsoleUser; initial?: Dashboa
     ["cms.write", "Create a publication", "/administration/content?new=1"],
     ["media.manage", "Add to the media library", "/administration/media?new=1"],
     ["settings.write", "Edit university settings", "/administration/settings"],
-    ["identity.manage", "Manage users", "/administration/users"],
+    ["identity.manage", user.role==="superadmin"?"Manage users":"View users", "/administration/users"],
   ].filter(([permission]) => hasPermission(user, permission));
   const currencyFormat = data?.finance && new Intl.NumberFormat("en-BD", { style: "currency", currency: data.finance.currency });
 

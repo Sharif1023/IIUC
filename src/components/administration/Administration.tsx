@@ -78,7 +78,8 @@ export function Administration({view,create=false}: {view: ConsoleView;create?: 
     homepage: <HomepageSettings canWrite={hasPermission(user, "settings.write")}/>,
     navigation: <NavigationSettings canWrite={hasPermission(user, "settings.write")}/>,
     settings: <UniversitySettings canWrite={hasPermission(user, "settings.write")}/>,
-    users: <UserManagement/>, roles: <RoleManagement/>, audit: <AuditLog loginHistoryAvailable={!legacyUser}/>,
+    users: <UserManagement canWrite={user.role==="superadmin"} currentUserId={user.id}/>,
+    roles: <RoleManagement canWrite={user.role==="superadmin"}/>, audit: <AuditLog loginHistoryAvailable={!legacyUser}/>,
   };
   const permitted = hasPermission(user, consoleViews[view].permission);
   const selected = view === "overview" && !permitted ? available[0][0] : view;

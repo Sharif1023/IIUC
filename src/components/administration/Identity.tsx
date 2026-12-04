@@ -6,7 +6,7 @@ import { dateLabel, humanize } from "./model";
 import { Dialog, Empty, Feedback, Heading, Panel, ResourceState } from "./primitives";
 
 type Role = {code: string; name: string; permissions: string[]};
-type Profile = {id: string; name: string; email: string; roles: string[]; status: "active" | "suspended"; emailVerified: boolean; mfaEnabled: boolean; demo: boolean; createdAt: string};
+type Profile = {id: string; name: string; email: string; role: string; roles: string[]; status: "active" | "suspended"; emailVerified: boolean; mfaEnabled: boolean; demo: boolean; createdAt: string};
 type Permission = {code: string; name: string};
 type RoleData = {roles: Role[]; permissions: Permission[]};
 
@@ -49,7 +49,7 @@ function UserEditor({user, roles, onClose, onSaved}: {user?: Profile; roles: Rol
   </Dialog>;
 }
 
-export function UserManagement() {
+export function UserManagement({canWrite,currentUserId}: {canWrite:boolean;currentUserId:string}) {
   const entries = useResource<{items: Profile[]}>("/api/administration/users");
   const roles = useResource<RoleData>("/api/administration/roles");
   const [edit,setEdit] = useState<Profile | "new" | null>(null);
@@ -58,23 +58,24 @@ export function UserManagement() {
   const rows = entries.data?.items.filter(item => [item.name,item.email,...item.roles].join(" ").toLowerCase().includes(query.toLowerCase().trim()));
 
   return <>
-    <Heading title="Users" subtitle="Provision accounts, assign roles, and manage account status." action={<button type="button" className="ad-button" disabled={!roles.data} onClick={() => setEdit("new")}><Plus size={16}/> Create user</button>}/>
+    <Heading title="Users" subtitle={canWrite?"Provision accounts, assign roles, and manage account status.":"Review accounts, role assignments, and account status."} action={canWrite&&<button type="button" className="ad-button" disabled={!roles.data} onClick={() => setEdit("new")}><Plus size={16}/> Create user</button>}/>
     <Feedback>{notice}</Feedback>
     <ResourceState {...entries} retry={entries.refresh}/>
     <ResourceState {...roles} retry={roles.refresh}/>
     {rows && <Panel title="Accounts">
       <label className="ad-search"><Search size={17}/><input type="search" aria-label="Search users" placeholder="Search by name, email, or role" value={query} onChange={event => setQuery(event.target.value)}/></label>
       {rows.length ? <div className="ad-table-region" tabIndex={0} role="region" aria-label="Accounts"><table className="ad-table">
-        <thead><tr><th scope="col">Account</th><th scope="col">Roles</th><th scope="col">Status</th><th scope="col">Security</th><th scope="col">Actions</th></tr></thead>
+        <thead><tr><th scope="col">Account</th><th scope="col">Roles</th><th scope="col">Status</th><th scope="col">Security</th>{canWrite&&<th scope="col">Actions</th>}</tr></thead>
         <tbody>{rows.map(item => <tr key={item.id}><th scope="row">{item.name}<span className="ad-table-note">{item.email}</span></th>
           <td>{item.roles.map(role => roles.data?.roles.find(value => value.code === role)?.name || humanize(role)).join(", ")}</td>
           <td><span className={"ad-tag " + item.status}>{humanize(item.status)}</span>{item.demo && <span className="ad-table-note">Demo account</span>}</td>
           <td>{item.emailVerified ? "Email verified" : "Email unverified"}<span className="ad-table-note">{item.mfaEnabled ? "MFA enabled" : "MFA not enabled"}</span></td>
-          <td><button className="ad-button ad-secondary" disabled={!roles.data} type="button" aria-label={"Edit " + item.name} onClick={() => setEdit(item)}>Edit</button></td>
+          {canWrite&&<td>{item.role==="superadmin" ? <span className="ad-table-note">{item.id===currentUserId?"Manage in your profile":"Managed by server"}</span> :
+            <button className="ad-button ad-secondary" disabled={!roles.data} type="button" aria-label={"Edit " + item.name} onClick={() => setEdit(item)}>Edit</button>}</td>}
         </tr>)}</tbody>
       </table></div> : <Empty>No accounts match the search.</Empty>}
     </Panel>}
-    {edit && roles.data && <UserEditor user={edit === "new" ? undefined : edit} roles={roles.data.roles} onClose={() => setEdit(null)} onSaved={() => {setEdit(null); setNotice("Account saved."); entries.refresh();}}/>}
+    {canWrite && edit && roles.data && <UserEditor user={edit === "new" ? undefined : edit} roles={roles.data.roles.filter(role=>role.code!=="superadmin")} onClose={() => setEdit(null)} onSaved={() => {setEdit(null); setNotice("Account saved."); entries.refresh();}}/>}
   </>;
 }
 
@@ -97,23 +98,23 @@ function RoleEditor({role, options, close, saved}: {role: Role; options: Permiss
   </Dialog>;
 }
 
-export function RoleManagement() {
+export function RoleManagement({canWrite}: {canWrite:boolean}) {
   const resource = useResource<RoleData>("/api/administration/roles");
   const [edit,setEdit] = useState<Role | null>(null);
   const [notice,setNotice] = useState("");
   return <>
-    <Heading title="Roles and permissions" subtitle="Review the university roles and adjust their access to administrative functions."/>
+    <Heading title="Roles and permissions" subtitle={canWrite?"Review roles and adjust their access to administrative functions.":"Review the access granted to each university role."}/>
     <Feedback>{notice}</Feedback><ResourceState {...resource} retry={resource.refresh}/>
     {resource.data && <Panel title="Available roles">
       <div className="ad-table-region" role="region" aria-label="Available roles" tabIndex={0}><table className="ad-table">
-        <thead><tr><th scope="col">Role</th><th scope="col">Permissions</th><th scope="col">Actions</th></tr></thead>
+        <thead><tr><th scope="col">Role</th><th scope="col">Permissions</th>{canWrite&&<th scope="col">Actions</th>}</tr></thead>
         <tbody>{resource.data.roles.map(role => <tr key={role.code}><th scope="row">{role.name}<span className="ad-table-note">{role.code}</span></th>
           <td>{role.permissions.length ? role.permissions.map(permission => resource.data?.permissions.find(option => option.code===permission)?.name || permission).join(", ") : "—"}</td>
-          <td>{role.code === "superadmin" ? <span className="ad-table-note">Built-in access</span> : <button type="button" className="ad-button ad-secondary" onClick={() => setEdit(role)}>Edit permissions</button>}</td>
+          {canWrite&&<td>{role.code === "superadmin" ? <span className="ad-table-note">Built-in access</span> : <button type="button" className="ad-button ad-secondary" onClick={() => setEdit(role)}>Edit permissions</button>}</td>}
         </tr>)}</tbody>
       </table></div>
     </Panel>}
-    {edit && resource.data && <RoleEditor role={edit} options={resource.data.permissions} close={() => setEdit(null)} saved={() => {setEdit(null); setNotice("Role permissions saved."); resource.refresh();}}/>}
+    {canWrite && edit && resource.data && <RoleEditor role={edit} options={resource.data.permissions} close={() => setEdit(null)} saved={() => {setEdit(null); setNotice("Role permissions saved."); resource.refresh();}}/>}
   </>;
 }
 

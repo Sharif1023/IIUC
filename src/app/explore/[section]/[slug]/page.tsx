@@ -26,7 +26,9 @@ export default async function DetailPage({ params, searchParams }: Props) {
   const query = await searchParams;
   const value = (name:string) => typeof query[name] === "string" ? query[name] as string : undefined;
   const serviceRecords = item.meta.serviceView ? await listContent({section}) : [];
-  const directoryRecords = item.meta.publicView === "sitemap" || item.meta.publicView === "offices" ? await listContent() : [];
+  const directoryView = item.meta.publicView;
+  const directoryRecords = directoryView === "sitemap" || directoryView === "offices" ?
+    await listContent({officesOnly: directoryView === "offices"}) : [];
   return <Publication section={section} item={withLegacyResearchDetails(item)}>
     {item.meta.serviceView && <ServicePublication item={item} records={serviceRecords} selection={value("vacancy")} audience={value("audience")} day={value("day")}/>}
     {item.meta.publicView && <PublicServices view={item.meta.publicView} records={directoryRecords}/>}

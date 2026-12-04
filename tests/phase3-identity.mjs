@@ -126,6 +126,64 @@ test("Phase 3 identity, email verification, password recovery, roles, suspension
     assert.ok(visible.result.results.some(item=>item.href==="/portal/applications"));
   });
 
+  await t.test("application notices follow active review permissions",async()=>{
+    async function reviewer(startingRole, nextRole) {
+      const credentials={email:`admission-notice-${randomUUID()}@example.test`,password:`Alderwick-reviewer-${randomUUID()}`};
+      const created=await post("administration/users",{...credentials,name:"Admissions notice QA",roles:[startingRole]},root);
+      assert.equal(created.status,201);
+      const verify=await post("auth/verify-email",{email:credentials.email});
+      assert.equal((await post("auth/verify-email/confirm",{token:demoToken(verify.result.demoLink)})).status,200);
+      assert.equal((await patch(`administration/users/${created.result.item.id}`,{roles:[nextRole]},root)).status,200);
+      const signedIn=await post("auth/login",credentials);
+      assert.equal(signedIn.status,200);
+      return signedIn;
+    }
+    const granted=await reviewer("teacher","admission-officer");
+    const removed=await reviewer("admission-officer","teacher");
+    assert.equal(granted.result.user.role,"teacher");
+    assert.equal(removed.result.user.role,"admin");
+    assert.equal((await request("applications?scope=review",{cookie:granted.session})).status,200);
+    assert.equal((await request("applications?scope=review",{cookie:removed.session})).status,403);
+
+    const credentials={email:`admission-applicant-${randomUUID()}@example.test`,password:`Alderwick-applicant-${randomUUID()}`};
+    const registered=await post("auth/register",{...credentials,name:"Admissions notice applicant"});
+    assert.equal(registered.status,201);
+    assert.equal((await post("auth/verify-email/confirm",{token:demoToken(registered.result.demoLink)})).status,200);
+    const applicant=await post("auth/login",credentials);
+    assert.equal(applicant.status,200);
+    const {result:catalog}=await request("content?kind=program");
+    assert.ok(catalog.items.length);
+    const submitted=await post("applications",{programSlug:catalog.items[0].slug,status:"submitted",statement:"Admission notification test submission."},applicant.session);
+    assert.equal(submitted.status,201);
+    const [currentInbox, formerInbox]=await Promise.all([granted,removed].map(account=>request("notifications",{cookie:account.session})));
+    assert.equal(currentInbox.status,200);
+    assert.equal(formerInbox.status,200);
+    assert.ok(currentInbox.result.items.some(item=>item.title==="Application ready for review"));
+    assert.ok(formerInbox.result.items.every(item=>item.title!=="Application ready for review"));
+  });
+
+  await t.test("Role reassignment links the same account to its student and employee records",async()=>{
+    const credentials={email:`identity-record-${randomUUID()}@example.test`,password:`Alderwick-record-${randomUUID()}`};
+    const created=await post("administration/users",{...credentials,name:"Institutional record QA",roles:["applicant"]},root);
+    assert.equal(created.status,201);
+    const target="administration/users/"+created.result.item.id;
+    async function metrics() {
+      const dashboard=await request("administration/dashboard",{cookie:root});
+      assert.equal(dashboard.status,200);
+      return dashboard.result.metrics;
+    }
+    const before=await metrics();
+    for (let attempt=0;attempt<2;attempt++) {
+      const reassigned=await patch(target,{roles:["student","teacher"]},root);
+      assert.equal(reassigned.status,200);
+      assert.equal(reassigned.result.item.id,created.result.item.id);
+      assert.deepEqual(reassigned.result.item.roles.sort(),["student","teacher"]);
+      const current=await metrics();
+      assert.equal(current.students,before.students+1);
+      assert.equal(current.employees,before.employees+1);
+    }
+  });
+
   await t.test("audited user provisioning, role grants and immediate suspension",async()=>{
     assert.equal((await patch("administration/users/"+id,{roles:["superadmin"]},root)).status,403);
     assert.equal((await patch("administration/users/"+id,{status:"suspended"},root)).status,200);

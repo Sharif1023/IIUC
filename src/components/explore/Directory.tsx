@@ -9,17 +9,16 @@ import { ShareLinks } from "@/components/public/ShareLinks";
 import { academicHref, academicLinks } from "@/components/academics/catalog";
 import { PublicationBody, PublicationExtras } from "./PublicationExtras";
 import { publicImageSource } from "@/content/site-settings";
-import { mediaReference } from "@/content/editorial";
+import { mediaReference, readGalleryImages, type GalleryImage } from "@/content/editorial";
 import { sections, type SectionKey } from "./sections";
 
 const sectionKeys = Object.keys(sections) as SectionKey[];
-const photos = [
-  ["campus", "University courtyard", "বিশ্ববিদ্যালয় প্রাঙ্গণ"],
-  ["library", "University library", "বিশ্ববিদ্যালয় গ্রন্থাগার"],
-  ["lab", "Research studio", "গবেষণা স্টুডিও"],
-  ["community", "Student spaces", "শিক্ষার্থীদের স্থান"],
-] as const;
-const imagePaths = photos.map(([key]) => "/images/" + key + ".webp");
+const campusPhotos: GalleryImage[] = [
+  {src:"/images/campus.webp",alt:"University courtyard",altBn:"বিশ্ববিদ্যালয় প্রাঙ্গণ"},
+  {src:"/images/library.webp",alt:"University library",altBn:"বিশ্ববিদ্যালয় গ্রন্থাগার"},
+  {src:"/images/lab.webp",alt:"Research studio",altBn:"গবেষণা স্টুডিও"},
+  {src:"/images/community.webp",alt:"Student spaces",altBn:"শিক্ষার্থীদের স্থান"},
+];
 export const formatPublicationDate = (date: string, lang: string) => {
   const value = new Date(date + "T12:00:00Z");
   return Number.isFinite(value.getTime()) ? value.toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : date;
@@ -83,13 +82,16 @@ export function SectionDirectory({ section,items,initialSearch,initialCategory,i
   </div></main>;
 }
 
-function PhotoViewer({ tour }: {tour:boolean}) {
+function PhotoViewer({ images,tour,label }: {images:GalleryImage[];tour:boolean;label:string}) {
   const {t} = useLanguage();
   const [index,setIndex]=useState(0);
-  return <section className="ex-photo-view" aria-label={t("Campus photographs","ক্যাম্পাসের ছবি")}>
-    <div className="ex-photo-frame"><Image fill src={imagePaths[index]} alt={t(photos[index][1],photos[index][2])} sizes="(max-width: 800px) 100vw, 64vw" /></div>
-    <div className="ex-photo-controls"><p aria-live="polite"><small>{tour ? t("STOP","স্থান") : t("PHOTO","ছবি")} {index+1} / {photos.length}</small><br/>{t(photos[index][1],photos[index][2])}</p>
-    <div><button type="button" aria-label={t("Previous photo","আগের ছবি")} onClick={()=>setIndex((index+photos.length-1)%photos.length)}><ChevronLeft size={19}/></button><button type="button" aria-label={t("Next photo","পরের ছবি")} onClick={()=>setIndex((index+1)%photos.length)}><ChevronRight size={19}/></button></div></div>
+  const current=Math.min(index,images.length-1);
+  const photo=images[current];
+  const description=t(photo.alt,photo.altBn||photo.alt);
+  return <section className="ex-photo-view" aria-label={label}>
+    <div className="ex-photo-frame"><Image fill src={photo.src} alt={description} unoptimized={Boolean(mediaReference(photo.src))} sizes="(max-width: 800px) 100vw, 64vw" /></div>
+    <div className="ex-photo-controls"><p aria-live="polite"><small>{tour ? t("STOP","স্থান") : t("PHOTO","ছবি")} {current+1} / {images.length}</small><br/>{description}</p>
+    {images.length>1&&<div><button type="button" aria-label={t("Previous photo","আগের ছবি")} onClick={()=>setIndex((current+images.length-1)%images.length)}><ChevronLeft size={19}/></button><button type="button" aria-label={t("Next photo","পরের ছবি")} onClick={()=>setIndex((current+1)%images.length)}><ChevronRight size={19}/></button></div>}</div>
   </section>;
 }
 
@@ -98,13 +100,15 @@ export function Publication({section,item,children}:{section:SectionKey;item:Pub
   const title=t(item.title,item.meta.titleBn || item.title);
   const facts=[["Award","ডিগ্রি",item.meta.award],["Study level","শিক্ষার স্তর",item.meta.level],["Duration","সময়কাল",item.meta.duration],["Faculty","অনুষদ",item.meta.faculty]].filter(f=>f[2]);
   const image = publicImageSource(item.meta.image);
+  const album=readGalleryImages(item.meta.galleryImages);
+  const photos=album??(item.meta.gallery?campusPhotos:[]);
   const richAcademic = section === "academics" && Object.hasOwn(academicLinks,item.kind) ? academicHref(item) : undefined;
   const links = section === "contact" ? [["/apply", "Apply online", "অনলাইনে আবেদন"],["/portal", "Open the portal", "পোর্টাল খুলুন"],["/explore/admissions/application-guide", "Application guide", "আবেদনের নির্দেশিকা"]]
     : [["/explore/"+section,sections[section][0],sections[section][1]],["/explore","University directory","বিশ্ববিদ্যালয় নির্দেশিকা"]];
   return <main id="main-content" className="ex-main"><header className="ex-story-head"><div className="ex-width"><Crumbs section={section} current={title} /><div className="ex-eyebrow"><i/>{item.meta.category || item.kind}</div><h1>{title}</h1><p>{t(item.description,item.meta.descriptionBn || item.description)}</p>
     {(item.meta.date || item.meta.time || item.meta.location) && <div className="ex-story-meta">{item.meta.date && <span><CalendarDays size={15}/>{formatPublicationDate(item.meta.date,language)}</span>}{item.meta.time && <span><Clock3 size={15}/>{item.meta.time}</span>}{item.meta.location && <span><MapPin size={15}/>{item.meta.location}</span>}</div>}
   </div></header><div className="ex-width ex-article-grid"><article>
-    {item.meta.gallery === "video" ? <video controls preload="metadata" poster="/images/campus.webp" className="ex-story-video" aria-label={title}><source src="/images/campus-film.mp4" type="video/mp4"/><track kind="captions" src="/images/campus-film.vtt" srcLang="en" label="English" default/></video> : item.meta.gallery ? <PhotoViewer tour={item.meta.gallery==="tour"} /> : image && <div className="ex-story-photo"><Image src={image} alt={item.meta.imageAlt||""} unoptimized={Boolean(mediaReference(image))} fill sizes="(max-width: 800px) 100vw, 60vw" /></div>}
+    {item.meta.gallery === "video" ? <video controls preload="metadata" poster="/images/campus.webp" className="ex-story-video" aria-label={title}><source src="/images/campus-film.mp4" type="video/mp4"/><track kind="captions" src="/images/campus-film.vtt" srcLang="en" label="English" default/></video> : photos.length>0 ? <PhotoViewer images={photos} tour={item.meta.gallery==="tour"} label={album?title:t("Campus photographs","ক্যাম্পাসের ছবি")}/> : image && <div className="ex-story-photo"><Image src={image} alt={item.meta.imageAlt||""} unoptimized={Boolean(mediaReference(image))} fill sizes="(max-width: 800px) 100vw, 60vw" /></div>}
     <h2>{item.kind==="program" ? t("Program overview","প্রোগ্রামের পরিচিতি") : t("Overview","পরিচিতি")}</h2>
     <PublicationBody body={item.body} meta={item.meta}/>
     <PublicationExtras meta={item.meta}/>

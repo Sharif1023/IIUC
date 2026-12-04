@@ -1,4 +1,5 @@
 import { asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { synchronizePublicationSchedule } from "./cms-schedule";
 import { database } from "./db";
 import { applications, audit, content, notifications, users } from "./schema";
 import { HttpError } from "./http";
@@ -29,6 +30,7 @@ export async function auditLog(options: { page?:string|null; action?:string|null
 }
 
 export async function administrationDashboard(user:User,permissions:string[]) {
+  await synchronizePublicationSchedule();
   const db=await database();
   const finance=permissions.includes("finance.manage")||permissions.includes("finance.transactions");
   const admissions=permissions.includes("admissions.read")||permissions.includes("admissions.review");

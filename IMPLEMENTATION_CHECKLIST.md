@@ -1,16 +1,36 @@
 # Implementation checklist
 
+## Phase 4 core university ERP
+
+- [ ] Complete admission sessions, applications with private documents, review, selection, offers and repeat-safe activation of the same account as a student.
+- [ ] Integrate and verify student records, search, import, export, official records and status changes.
+- [ ] Integrate and verify the academic catalog, curricula, sections, registration windows and timetables with scheduling conflict checks.
+- [ ] Integrate and verify course registration, add/drop, attendance, correction history and notifications.
+- [ ] Complete and exercise applicant, student, teacher, department head, dean and registrar workflows.
+- [ ] Verify academic approvals, configured workflow email, database upgrades and the applicant-to-attendance lifecycle.
+- [ ] Approve an institutional SMS destination and verify applicant phone verification with that provider.
+- [x] Verify admissions notifications follow current review permissions after role reassignment.
+- [x] Verify academic calendar and timetable storage and room, teacher and student conflict checks on isolated data.
+- [x] Verify instructor-scoped attendance, alerts, approval and correction history on an isolated production-build test instance.
+- [x] Verify that the Phase 4 API checks access and reports pending migrations on the current baseline.
+- [x] Verify the additive version 8 to 12 upgrade on isolated embedded and standalone PostgreSQL databases.
+- [x] Verify account reuse, registration limits and conflicts, assignments, assessment release and academic corrections on an isolated upgraded database.
+
 ## Phase 3 database, authentication, CMS and administration
 
-- [ ] Reverify additive identity, institutional, academic, publishing and ERP foundation migrations on embedded and standalone PostgreSQL, including study-plan updates and preservation of existing sessions.
-- [ ] Reverify registration, email verification, password reset, session revocation, account status, login history and optional authenticator MFA. Exercise the configured mail webhook in isolation and distinguish live delivery.
-- [ ] Reverify permission grants, assignment changes, protected resources and ownership checks, including applicant workspace access after reassignment.
+- [x] Verify all eight migrations on embedded and standalone PostgreSQL, including study-plan reconciliation and preservation of existing sessions.
+- [x] Verify registration, email verification, password reset, session revocation, account status, login history and optional authenticator MFA. Exercise verification and recovery through an isolated HTTPS webhook.
+- [x] Verify permission grants, assignment changes, protected resources and ownership checks, including applicant workspace access after reassignment.
 - [x] Verify live dashboard totals, scoped admissions and finance, audit activity, notifications and quick actions in the administration console.
-- [ ] Reverify homepage section creation and deletion, structured website content operations and rich-text rendering on dedicated academic pages.
+- [x] Verify custom homepage section creation, editing, reordering, hiding and deletion, and rich-text rendering on dedicated academic pages.
 - [x] Verify rich text, draft review, approval, scheduling, expiry, previews, change history, attribution and atomic bulk actions.
 - [x] Verify validated image and PDF uploads, image optimization, alt text, categories, preview, replacement, reuse and linked-asset protections. Support external video links.
 - [x] Verify branding, languages, contact, navigation, footer, homepage, email and notification settings, user management, permissions and audit logs.
-- [ ] Verify public settings and publication visibility exclude private data. Rerun public, portal, admissions and administration regression suites on the corrected production build.
+- [x] Verify public settings and publication visibility exclude private data. Rerun public, portal, admissions and administration regression suites on the corrected production build.
+
+### Phase 3 deployment verification
+
+- [ ] Verify actual provider acceptance and inbox arrival for account verification and password-reset email after institutional mail is configured.
 
 ## Phase 2 public website
 

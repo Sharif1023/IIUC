@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Bell, BookOpen, Check, ClipboardList, FileText, Folder, LayoutGrid, Search, UserRound } from "lucide-react";
 import { api, errorMessage, useResource } from "./api";
 import { AuthenticatorSettings } from "./account-security";
-import { canOpen, formatDate, futureModules, initials, label, roleNames, viewTitles, type Application, type Content, type Notice, type SearchResult, type User, type View } from "./model";
+import { canOpen, formatDate, futureModules, initials, label, roleNames, viewTitles, type Application, type Content, type ErpAvailability, type Notice, type SearchResult, type User, type View } from "./model";
 import { Button, DataState, Empty, Feedback, Modal, Panel, Stat, Title } from "./ui";
 
 type NoticeList = ReturnType<typeof useResource<{items: Notice[]}>>;
@@ -14,11 +14,21 @@ const descriptions: Partial<Record<View, string>> = {
   content: "Edit and publish university website content.",
   notifications: "Read your university and application updates.",
   profile: "View account details and update your display name.",
+  academics:"Review academic structures, course sections and timetables.",
+  "course-registration":"Register for available sections and manage course requests.",
+  attendance:"Record or review course attendance.",
+  "student-records":"Review your program, results and student records.",
+  students:"Find student records in your academic scope.",
+  "academic-office":"Review department activity and approvals.",
+  "student-requests":"Submit or review university requests.",
+  teaching:"Manage assigned sections, materials, assessments and grades.",
+  learning:"Read your course materials and submit class assignments.",
 };
-function activeViews(user: User) {
-  return (Object.keys(descriptions) as View[]).filter((view) => canOpen(view, user));
+function activeViews(user: User,features?:ErpAvailability) {
+  return (Object.keys(descriptions) as View[]).filter((view) => canOpen(view,user,features));
 }
-export function Dashboard({ user, notices }: { user: User; notices: NoticeList }) {
+export function Dashboard({ user, notices, features }: { user: User; notices: NoticeList; features?:ErpAvailability }) {
+  const services=activeViews(user,features);
   const applicationScope = canOpen("applications", user) ? "own" : canOpen("review", user) ? "review" : null;
   const apps = useResource<{items: Application[]}>(applicationScope ? `/api/applications?scope=${applicationScope}` : null);
   const cms = useResource<{items: Content[]}>(canOpen("content", user) ? "/api/cms" : null);
@@ -32,7 +42,7 @@ export function Dashboard({ user, notices }: { user: User; notices: NoticeList }
       <Stat icon={Bell} title="Unread notifications" value={unread?.length ?? "—"} href="/portal/notifications"/>
       {applicationScope && <Stat icon={ClipboardList} title={isApplicant ? "My applications" : "Awaiting review"} value={(isApplicant ? apps.data?.items : apps.data?.items.filter((item) => item.status === "submitted"))?.length ?? "—"} href={isApplicant ? "/portal/applications" : "/portal/review"}/>}
       {user.role === "superadmin" && <Stat icon={FileText} title="Published items" value={cms.data?.items.filter((item) => item.published).length ?? "—"} href="/portal/content"/>}
-      <Stat icon={LayoutGrid} title="Available services" value={activeViews(user).length} href="/portal/modules"/>
+      <Stat icon={LayoutGrid} title="Available services" value={services.length} href="/portal/modules"/>
     </div>
     {apps.error && <DataState error={apps.error} retry={apps.refresh}/>}
     {cms.error && <DataState error={cms.error} retry={cms.refresh}/>}
@@ -41,13 +51,13 @@ export function Dashboard({ user, notices }: { user: User; notices: NoticeList }
         <DataState {...notices} retry={notices.refresh}/>
         {recent && (recent.length ? <ul className="pw-list">{recent.map((item) => <li key={item.id}><span className="pw-item-icon"><Bell size={17}/></span><div><strong>{item.title}</strong><p>{item.body}</p><small>{formatDate(item.createdAt)}</small></div>{!item.read && <span className="pw-dot" aria-label="Unread"/>}</li>)}</ul> : <Empty icon={Bell} title="You’re all caught up" text="New notifications will appear here."/>)}
       </Panel>
-      <Panel title="Quick access"><ul className="pw-link-list">{activeViews(user).filter((view) => view !== "notifications").map((view) => <li key={view}><Link href={`/portal/${view}`}>{view === "profile" ? <UserRound size={17}/> : <Folder size={17}/>}<span>{viewTitles[view]}</span><ArrowRight size={14}/></Link></li>)}<li><Link href="/portal/modules"><LayoutGrid size={17}/><span>Module directory</span><ArrowRight size={14}/></Link></li></ul></Panel>
+      <Panel title="Quick access"><ul className="pw-link-list">{services.filter((view) => view !== "notifications").map((view) => <li key={view}><Link href={`/portal/${view}`}>{view === "profile" ? <UserRound size={17}/> : <Folder size={17}/>}<span>{viewTitles[view]}</span><ArrowRight size={14}/></Link></li>)}<li><Link href="/portal/modules"><LayoutGrid size={17}/><span>Module directory</span><ArrowRight size={14}/></Link></li></ul></Panel>
     </div>
   </>;
 }
-export function ModuleDirectory({ user }: { user: User }) {
+export function ModuleDirectory({ user,features }: { user: User; features?:ErpAvailability }) {
   return <><Title heading="Module directory" text="Services available to your assigned roles and modules planned for future phases."/>
-    <Panel title="Available services"><ul className="pw-list">{activeViews(user).map((view) => <li key={view}><span className="pw-item-icon"><LayoutGrid size={17}/></span><div><Link className="pw-text-link" href={`/portal/${view}`}>{viewTitles[view]} <ArrowRight size={13}/></Link><p>{descriptions[view]}</p></div></li>)}</ul></Panel>
+    <Panel title="Available services"><ul className="pw-list">{activeViews(user,features).map((view) => <li key={view}><span className="pw-item-icon"><LayoutGrid size={17}/></span><div><Link className="pw-text-link" href={`/portal/${view}`}>{viewTitles[view]} <ArrowRight size={13}/></Link><p>{descriptions[view]}</p></div></li>)}</ul></Panel>
     <Panel title="Planned modules"><ul className="pw-list">{futureModules[user.role].map((name) => <li key={name}><span className="pw-item-icon"><BookOpen size={17}/></span><strong>{name}</strong><span className="pw-chip pw-trailing">Planned</span></li>)}</ul></Panel>
   </>;
 }

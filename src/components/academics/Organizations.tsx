@@ -8,6 +8,7 @@ import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { PublicationBody } from "@/components/explore/PublicationExtras";
 import { ShareLinks } from "@/components/public/ShareLinks";
 import { useLanguage } from "@/components/public/Language";
+import { departmentScheduleFields, illustrativeDepartmentSchedule, parseDepartmentSchedule, type ScheduleRow } from "@/content/department-schedule";
 import type { PublicSeedItem } from "@/content/public-seed";
 import type { AcademicCourse } from "@/content/phase2-academics";
 import { AcademicCards, AcademicHero, CrossNavigation, type Bilingual } from "./Chrome";
@@ -97,31 +98,14 @@ export function FacultyProfile({ item, departments, programs, people, updates }:
   </main>;
 }
 
-const dayRoutine = [
-  ["Weekday 1", "Morning", "Seminar and guided discussion"],
-  ["Weekday 2", "Midday", "Workshop or laboratory practice"],
-  ["Weekday 3", "Afternoon", "Project review and tutorial"],
-];
-const examRoutine = [
-  ["Assessment week · Day 1", "Morning", "Written assessment"],
-  ["Assessment week · Day 2", "Midday", "Workshop or portfolio review"],
-  ["Assessment week · Day 3", "Afternoon", "Project presentation"],
-];
-const calendar = [
-  ["Week 1", "Orientation", "Review the course plan and gather readings."],
-  ["Weeks 2–6", "Teaching and practice", "Attend seminars, workshops and feedback sessions."],
-  ["Week 7", "Progress review", "Submit practice work and check prerequisites."],
-  ["Weeks 8–11", "Projects and application", "Complete and revise independent work."],
-  ["Week 12", "Assessment", "Check the relevant assessment routine."],
-];
-
-function ExampleSchedule({ heading, rows }: { heading: string; rows: string[][] }) {
+function DepartmentSchedule({ heading, rows, illustrative }: { heading: string; rows: ScheduleRow[]; illustrative: boolean }) {
   const { t } = useLanguage();
+  if (!rows.length) return <p>{t("No schedule has been published for this department.","এই বিভাগের কোনো সময়সূচি প্রকাশিত হয়নি।")}</p>;
   return <div className="ac-table" role="region" tabIndex={0} aria-label={heading}>
     <table>
-      <caption>{t("Illustrative schedule", "নমুনা সময়সূচি")}</caption>
+      <caption>{illustrative ? t("Illustrative schedule", "নমুনা সময়সূচি") : heading}</caption>
       <thead><tr><th scope="col">{t("Period", "সময়কাল")}</th><th scope="col">{t("Slot", "পর্ব")}</th><th scope="col">{t("Activity", "কার্যক্রম")}</th></tr></thead>
-      <tbody>{rows.map(([period,slot,activity]) => <tr key={period}><th scope="row">{period}</th><td>{slot}</td><td>{activity}</td></tr>)}</tbody>
+      <tbody>{rows.map(([period,slot,activity],index) => <tr key={`${period}-${slot}-${index}`}><th scope="row">{period}</th><td>{slot}</td><td>{activity}</td></tr>)}</tbody>
     </table>
   </div>;
 }
@@ -201,10 +185,11 @@ export function DepartmentProfile({ item, section, faculty, programs, people, up
       case "class-routine":
       case "examination-routine":
       case "academic-calendar": {
-        const sample = section === "academic-calendar" ? calendar : section === "class-routine" ? dayRoutine : examRoutine;
+        const published = item.meta[departmentScheduleFields[section]];
+        const rows = published === undefined ? illustrativeDepartmentSchedule(section,courses) : parseDepartmentSchedule(published) ?? [];
         return <>
-          <Copy value={copy[section]} fallback={["The schedule shows the structure of a teaching or assessment period. It is editable sample information for a future approved calendar.", "এই সময়সূচি শিক্ষা বা মূল্যায়নের একটি নমুনা কাঠামো।"]}/>
-          <ExampleSchedule heading={t(...topicTitle)} rows={sample}/>
+          {copy[section] && <Copy value={copy[section]} fallback={["",""]}/>}
+          <DepartmentSchedule heading={t(...topicTitle)} rows={rows} illustrative={published === undefined}/>
           <DetailLink href="/explore/notices" label={["University notices","বিশ্ববিদ্যালয়ের নোটিশ"]}/>
         </>;
       }

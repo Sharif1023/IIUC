@@ -214,6 +214,86 @@ test("Website editor workflow and media library through the browser", {
   await preview.getByRole("img",{name:"Small test image",exact:true}).waitFor();
   const file = await preview.getByRole("link",{name:"Open file"}).getAttribute("href");
   assert.equal((await administration.request.get(file)).status(),200);
+  const response=await administration.request.post("/api/media",{multipart:{
+    file:{name:"second-"+fileName,mimeType:"image/png",buffer:png},alt:"Second album photo",
+  }});
+  assert.equal(response.status(),201);
+  const {item:second}=await response.json();
+  await visit(page,"/administration/content");
+  await page.getByRole("button",{name:"New publication",exact:true}).click();
+  const album=page.getByRole("dialog",{name:"New publication"});
+  const albumTitle="Album verification "+randomUUID();
+  await album.getByRole("combobox",{name:"Content preset",exact:true}).selectOption({label:"Gallery"});
+  await album.getByRole("textbox",{name:"Title",exact:true}).fill(albumTitle);
+  const albumSlug=await album.getByRole("textbox",{name:"URL slug",exact:true}).inputValue();
+  await album.getByRole("textbox",{name:"Summary",exact:true}).fill("An independent photo collection.");
+  await album.getByRole("textbox",{name:"Plain body",exact:true}).fill("An editorial album for this verification.");
+  for (const asset of [file.split("/").at(-1),second.id]) {
+    await album.getByRole("button",{name:"Choose from media library",exact:true}).click();
+    await album.getByRole("combobox",{name:"Reuse media",exact:true}).selectOption(asset);
+    await album.getByRole("button",{name:"Add to album",exact:true}).click();
+  }
+  await album.getByRole("button",{name:"Move photo 2 up",exact:true}).click();
+  await album.getByRole("button",{name:"Create draft",exact:true}).click();
+  await page.getByText("Publication created.",{exact:true}).waitFor();
+  await page.getByRole("searchbox",{name:"Search publications"}).fill(albumTitle);
+  const albumWorkflow=page.getByRole("combobox",{name:"Workflow for "+albumTitle,exact:true});
+  for (const [action,label] of [["submit","Submit for review"],["approve","Approve"],["publish","Publish"]]) {
+    await albumWorkflow.selectOption(action);
+    const modal=page.getByRole("dialog",{name:label,exact:true});
+    await modal.getByRole("button",{name:label,exact:true}).click();
+    await modal.waitFor({state:"hidden"});
+  }
+  const publicViewer=await browser.newContext({baseURL});
+  try {
+    const published=await publicViewer.newPage();
+    await visit(published,"/explore/galleries/"+albumSlug);
+    await published.getByRole("img",{name:"Second album photo",exact:true}).waitFor();
+    await published.getByRole("button",{name:"Next photo",exact:true}).click();
+    await published.getByRole("img",{name:"Small test image",exact:true}).waitFor();
+  } finally {
+    await publicViewer.close();
+    const data=await administration.request.get("/api/cms");
+    const {items}=await data.json();
+    const record=items.find(item=>item.slug===albumSlug);
+    if (record) assert.equal((await administration.request.delete("/api/cms/"+record.id)).status(),200);
+  }
   await administration.close();
+});
+
+test("Delegated identity administrators see read-only controls",{
+  timeout:120000,
+  skip:!demo && "Set ALLOW_DEMO_SMOKE=1 for an isolated demonstration database.",
+},async t=>{
+  const browser=await chromium.launch({executablePath,headless:true});
+  t.after(()=>browser.close());
+  const administration=await browser.newContext({baseURL});
+  await signIn(administration,"superadmin");
+  const roles=await administration.request.get("/api/administration/roles");
+  assert.equal(roles.status(),200);
+  const original=(await roles.json()).roles.find(role=>role.code==="auditor").permissions;
+  try {
+    const adjusted=await administration.request.patch("/api/administration/roles/auditor",{data:{permissions:[...new Set([...original,"identity.manage"])]}});
+    assert.equal(adjusted.status(),200);
+    const email="identity-browser-"+randomUUID()+"@example.test", password="Identity-browser-QA-2026";
+    const created=await administration.request.post("/api/administration/users",{data:{name:"Delegated identity viewer",email,password,roles:["auditor"]}});
+    assert.equal(created.status(),201);
+    const viewer=await browser.newContext({baseURL});
+    const session=await viewer.request.post("/api/auth/login",{data:{email,password}});
+    assert.equal(session.status(),200);
+    const page=await viewer.newPage();
+    await visit(page,"/administration/users");
+    await page.getByRole("table").getByText(email,{exact:true}).waitFor();
+    assert.equal(await page.getByRole("button",{name:/Create user|^Edit /}).count(),0);
+    await visit(page,"/administration/roles");
+    await page.getByRole("table").getByRole("row").filter({hasText:"Read-only Auditor"}).waitFor();
+    assert.equal(await page.getByRole("button",{name:"Edit permissions",exact:true}).count(),0);
+    assert.equal((await viewer.request.patch("/api/administration/roles/auditor",{data:{permissions:original}})).status(),403);
+    await viewer.close();
+  } finally {
+    const restored=await administration.request.patch("/api/administration/roles/auditor",{data:{permissions:original}});
+    assert.equal(restored.status(),200);
+    await administration.close();
+  }
 });
 

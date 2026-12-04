@@ -103,7 +103,7 @@ function PublishedDirectory({ records, sitemap }: { records: PublicSeedItem[]; s
     ["/departments","Departments","বিভাগ"],["/people","Faculty and staff","শিক্ষক ও কর্মী"],
     ["/apply","Apply online","অনলাইনে আবেদন"],["/portal","University portals","বিশ্ববিদ্যালয় পোর্টাল"],
   ];
-  const groups = sitemap ? Object.keys(sections) as SectionKey[] : ["contact","administration","admissions","library","iqac","transport","careers"] as SectionKey[];
+  const groups = Object.keys(sections) as SectionKey[];
   const term = query.trim().toLowerCase();
   const visibleGroups = groups.flatMap(group => {
     const rows = records.filter(record => record.meta.section === group && (!term ||
@@ -121,8 +121,8 @@ function PublishedDirectory({ records, sitemap }: { records: PublicSeedItem[]; s
       return <details className="service-directory-group" key={group} open={term ? true : undefined}>
         <summary>{t(en,bn)} <small>({rows.length})</small></summary>
         <ul>
-          <li><Link href={"/explore/"+group}>{t("Section overview","বিভাগের পরিচিতি")}</Link></li>
-          {isArchiveSection(group) && Object.entries(categoriesFor(group)).map(([slug,label])=>
+          {sitemap && <li><Link href={"/explore/"+group}>{t("Section overview","বিভাগের পরিচিতি")}</Link></li>}
+          {sitemap && isArchiveSection(group) && Object.entries(categoriesFor(group)).map(([slug,label])=>
             <li key={slug}><Link href={"/explore/"+group+"/category/"+slug}>{t(...label)}</Link></li>)}
           {rows.map(item=><li key={item.slug}><Link href={group === "academics" && Object.hasOwn(academicLinks,item.kind) ? academicHref(item) : "/explore/"+group+"/"+item.slug}>{t(item.title,item.meta.titleBn || item.title)}</Link></li>)}
         </ul>

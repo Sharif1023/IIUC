@@ -4,14 +4,14 @@ import Image from "next/image";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { api, errorMessage, useResource } from "@/components/portal/api";
 import { sections } from "@/components/explore/sections";
-import { publicImagePath } from "@/content/editorial";
+import { galleryImageLimit, publicImagePath, readGalleryImages, type GalleryImage } from "@/content/editorial";
 import { commonFields, presets, typeFields, type Block, type BlockType, type Content, type MediaAsset, type Seo } from "./content-model";
 import { dateLabel, hasPermission, humanize, type ConsoleUser } from "./model";
 import { Dialog, Feedback, Panel, ResourceState } from "./primitives";
 
 type Entry = Pick<Content,"title"|"slug"|"description"|"body"|"kind"|"meta">;
 const blockTypes = ["paragraph","heading","quote","bulleted-list","ordered-list"] as const;
-const fixedKeys = new Set(["section","homepage"]);
+const fixedKeys = new Set(["section","homepage","galleryImages"]);
 const initial: Entry = {title:"",slug:"",description:"",body:"",kind:"article",meta:{section:"about"}};
 
 function blockHasItems(type: BlockType) {
@@ -47,8 +47,11 @@ export function RichView({blocks,body}: {blocks?: Block[]; body: string}) {
 }
 
 export function PreviewImage({meta}: {meta: Record<string,string>}) {
-  return publicImagePath(meta.image) ?
-    <Image className="ad-preview-image" src={meta.image} alt={meta.imageAlt || ""} width={720} height={480} unoptimized/> : null;
+  const albumCover=readGalleryImages(meta.galleryImages)?.[0];
+  const image=albumCover?.src||meta.image;
+  const alt=albumCover?.alt||meta.imageAlt||"";
+  return publicImagePath(image) ?
+    <Image className="ad-preview-image" src={image} alt={alt} width={720} height={480} unoptimized/> : null;
 }
 
 function RichEditor({blocks,setBlocks}: {blocks: Block[]; setBlocks: (value: Block[]) => void}) {
@@ -83,7 +86,7 @@ function RichEditor({blocks,setBlocks}: {blocks: Block[]; setBlocks: (value: Blo
   </section>;
 }
 
-function MediaPicker({pick}: {pick: (asset: MediaAsset) => void}) {
+function MediaPicker({pick,pickAlbum}: {pick: (asset: MediaAsset) => void;pickAlbum?: (asset: MediaAsset) => void}) {
   const media = useResource<{items: MediaAsset[]}>("/api/media");
   const [id,setId] = useState("");
   const asset = media.data?.items.find(item => item.id === id);
@@ -92,19 +95,53 @@ function MediaPicker({pick}: {pick: (asset: MediaAsset) => void}) {
     <label>Reuse media<select value={id} onChange={event => setId(event.target.value)}>
       <option value="">Choose a library file</option>{media.data?.items.map(item => <option key={item.id} value={item.id}>{item.filename} · {item.type}</option>)}
     </select></label>
-    <button type="button" className="ad-button ad-secondary" disabled={!asset} onClick={() => {if(asset) pick(asset);}}>Attach media</button>
+    <div className="ad-row-actions">
+      <button type="button" className="ad-button ad-secondary" disabled={!asset} onClick={() => {if(asset) pick(asset);}}>Attach media</button>
+      {pickAlbum&&<button type="button" className="ad-button ad-secondary" disabled={asset?.type!=="image"} onClick={() => {if(asset) pickAlbum(asset);}}>Add to album</button>}
+    </div>
   </div>;
+}
+
+function AlbumEditor({images,change}: {images:GalleryImage[];change:(images:GalleryImage[])=>void}) {
+  function move(index:number,step:number) {
+    const next=index+step;
+    if (next<0 || next>=images.length) return;
+    const section=[...images];
+    [section[index],section[next]]=[section[next],section[index]];
+    change(section);
+  }
+  function setAlt(index:number,key:"alt"|"altBn",value:string) {
+    change(images.map((image,position)=>position===index?{...image,[key]:value}:image));
+  }
+  return <fieldset className="ad-role-options"><legend>Album photos</legend>
+    {!images.length&&<p className="ad-help">Use the media library to select images for this album.</p>}
+    {images.map((image,index)=><div className="ad-editor-block" key={image.src}>
+      <div className="ad-block-tools"><Image src={image.src} alt="" width={112} height={72} unoptimized/>
+        <div className="ad-row-actions">
+          <button type="button" className="ad-icon" disabled={index===0} onClick={()=>move(index,-1)} aria-label={`Move photo ${index+1} up`}><ArrowUp size={16}/></button>
+          <button type="button" className="ad-icon" disabled={index===images.length-1} onClick={()=>move(index,1)} aria-label={`Move photo ${index+1} down`}><ArrowDown size={16}/></button>
+          <button type="button" className="ad-icon ad-danger" onClick={()=>change(images.filter((_,position)=>position!==index))} aria-label={`Remove photo ${index+1}`}><Trash2 size={16}/></button>
+        </div>
+      </div>
+      <div className="ad-fields">
+        <label>Alternative text<input required maxLength={240} value={image.alt} onChange={event=>setAlt(index,"alt",event.target.value)}/></label>
+        <label>Bengali alternative text<input maxLength={240} value={image.altBn||""} onChange={event=>setAlt(index,"altBn",event.target.value)}/></label>
+      </div>
+    </div>)}
+  </fieldset>;
 }
 
 export function ContentEditor({item,user,kinds,onClose,onSaved}: {item?: Content; user: ConsoleUser; kinds: string[]; onClose: () => void; onSaved: () => void}) {
   const [draft,setDraft] = useState<Entry>(item ?? initial);
   const [blocks,setBlocks] = useState<Block[]>(item?.richText || []);
   const [seo,setSeo] = useState<Seo>(item?.seo || {});
+  const [album,setAlbum] = useState(() => readGalleryImages(item?.meta.galleryImages));
   const [bodyPreview,setBodyPreview] = useState(false);
   const [metaError,setMetaError] = useState("");
   const [showMedia,setShowMedia] = useState(false);
   const [attached,setAttached] = useState("");
   const visibleFields = [...commonFields,...typeFields(draft.kind,draft.meta.section)];
+  const hasAlbumControls=draft.meta.gallery!=="video"&&(draft.kind==="gallery"||!!draft.meta.gallery||album!==null);
   const structuredKeys = new Set(visibleFields.map(([key]) => key));
   const [extra,setExtra] = useState(() => JSON.stringify(Object.fromEntries(Object.entries(item?.meta || {}).filter(([key]) => !structuredKeys.has(key) && !fixedKeys.has(key))),null,2));
   const [busy,setBusy] = useState(false);
@@ -138,6 +175,15 @@ export function ContentEditor({item,user,kinds,onClose,onSaved}: {item?: Content
     setAttached(`${asset.filename} attached to the draft.`);
     setShowMedia(false);
   }
+  function pickAlbum(asset: MediaAsset) {
+    if (asset.type!=="image" || !asset.url) return;
+    if (album?.some(image=>image.src===asset.url)) {setMetaError("That image already appears in the album.");return;}
+    if ((album?.length||0)>=galleryImageLimit) {setMetaError(`An album can include up to ${galleryImageLimit} photos.`);return;}
+    setAlbum([...(album||[]),{src:asset.url,alt:asset.alt||asset.filename}]);
+    setMetaError("");
+    setAttached(`${asset.filename} added to the album.`);
+    setShowMedia(false);
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setProblem(""); setMetaError("");
@@ -145,6 +191,7 @@ export function ContentEditor({item,user,kinds,onClose,onSaved}: {item?: Content
     try {additional = readMetadata(extra);}
     catch (issue) {setMetaError(errorMessage(issue)); return;}
     const known = Object.fromEntries([...structuredKeys,...fixedKeys].filter(key => draft.meta[key]).map(key => [key,draft.meta[key]]));
+    if (album) known.galleryImages=JSON.stringify(album);
     for (const key of [...structuredKeys,...fixedKeys]) delete additional[key];
     const cleaned = blocks.flatMap<Block>(block => {
       if (blockHasItems(block.type)) {
@@ -181,7 +228,7 @@ export function ContentEditor({item,user,kinds,onClose,onSaved}: {item?: Content
       <label>Plain body<textarea required maxLength={24000} rows={5} value={draft.body} onChange={event => update("body",event.target.value)}/></label>
       <RichEditor {...{blocks,setBlocks}}/>
       <button type="button" className="ad-button ad-secondary" aria-expanded={bodyPreview} onClick={() => setBodyPreview(!bodyPreview)}>{bodyPreview ? "Hide preview" : "Preview changes"}</button>
-      {bodyPreview && <Panel title={draft.title || "Publication preview"}><PreviewImage meta={draft.meta}/><p>{draft.description}</p><RichView blocks={blocks} body={draft.body}/></Panel>}
+      {bodyPreview && <Panel title={draft.title || "Publication preview"}><PreviewImage meta={album?{...draft.meta,galleryImages:JSON.stringify(album)}:draft.meta}/><p>{draft.description}</p><RichView blocks={blocks} body={draft.body}/></Panel>}
       <details className="ad-details"><summary>Translations and publication fields</summary>
         <div className="ad-fields">{visibleFields.map(([key,label,type]) => <label key={key}>{label}
           {type==="textarea" ? <textarea rows={3} value={draft.meta[key] || ""} onChange={event => meta(key,event.target.value)}/> : <input type={type || "text"} value={draft.meta[key] || ""} onChange={event => meta(key,event.target.value)}/>}
@@ -192,9 +239,10 @@ export function ContentEditor({item,user,kinds,onClose,onSaved}: {item?: Content
         <label>SEO description<textarea rows={2} maxLength={320} value={seo.description || ""} onChange={event => setSeo({...seo,description:event.target.value})}/></label>
         <label>Canonical URL or path<input maxLength={512} value={seo.canonical || ""} onChange={event => setSeo({...seo,canonical:event.target.value})}/></label>
       </details>
+      {hasAlbumControls&&<AlbumEditor images={album||[]} change={setAlbum}/>}
       {hasPermission(user,"media.read") && <>
         <button type="button" className="ad-button ad-secondary" aria-expanded={showMedia} onClick={() => setShowMedia(!showMedia)}>{showMedia ? "Close media picker" : "Choose from media library"}</button>
-        {showMedia && <MediaPicker pick={pick}/>}<Feedback>{attached}</Feedback>
+        {showMedia && <MediaPicker pick={pick} pickAlbum={hasAlbumControls?pickAlbum:undefined}/>}<Feedback>{attached}</Feedback>
       </>}
       <details className="ad-details"><summary>Additional metadata</summary><label>Additional metadata JSON<textarea rows={6} spellCheck={false} value={extra} onChange={event => setExtra(event.target.value)}/></label></details>
       <Feedback error>{metaError || problem}</Feedback>

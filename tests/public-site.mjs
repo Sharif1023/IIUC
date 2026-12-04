@@ -86,6 +86,82 @@ test("Publication archive search, dates, pagination and download", async () => {
   assert.equal((await fetch(absolute("/api/content/computer-science/document"))).status,404);
 });
 
+test("Homepage and office directory expose published records of the correct type", async () => {
+  assert.match(await html("/"),/<a[^>]*href="\/departments\/computing"[^>]*>/);
+  const directory = await html("/explore/contact/office-directory");
+  assert.match(directory,/<a[^>]*href="\/explore\/administration\/registrars-office"[^>]*>/);
+  assert.match(directory,/<a[^>]*href="\/explore\/library\/library-contact"[^>]*>/);
+  assert.doesNotMatch(directory,/<a[^>]*href="\/explore\/careers\/faculty-studio-fellow"[^>]*>/);
+  assert.doesNotMatch(directory,/<a[^>]*href="\/explore\/library\/opac-catalogue"[^>]*>/);
+  assert.match(await html("/explore/services/sitemap"),/<a[^>]*href="\/explore\/careers\/faculty-studio-fellow"[^>]*>/);
+});
+
+test("Department timetable examples are independent and identified as illustrative", async () => {
+  for (const topic of ["class-routine","examination-routine","academic-calendar"]) {
+    const [computing, management] = await Promise.all([
+      html(`/departments/computing/${topic}`), html(`/departments/management-studies/${topic}`),
+    ]);
+    assert.match(computing,/<caption>Illustrative schedule<\/caption>/);
+    assert.match(management,/<caption>Illustrative schedule<\/caption>/);
+    assert.match(computing,/<td>CS101 · Programming Fundamentals<\/td>/);
+    assert.match(management,/<td>MGT101 · Organizations and Management<\/td>/);
+    assert.doesNotMatch(management,/<td>CS101 · Programming Fundamentals<\/td>/);
+  }
+});
+
+test("Released department routines replace examples and a late featured event stays on the homepage", {
+  skip:process.env.ALLOW_DEMO_SMOKE === "1" ? false : "Use an isolated demo database and set ALLOW_DEMO_SMOKE=1.",
+}, async () => {
+  const accountList = await fetch(absolute("/api/auth/demo"));
+  assert.equal(accountList.status,200);
+  const {accounts} = await accountList.json();
+  const account = accounts.find(value=>value.role === "superadmin");
+  assert.ok(account,"The isolated database has a demo administrator.");
+  const login = await fetch(absolute("/api/auth/login"),{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:account.email,password:account.password}),
+  });
+  assert.equal(login.status,200);
+  const cookie = login.headers.get("set-cookie")?.split(";",1)[0];
+  assert.ok(cookie);
+  async function create(payload) {
+    return fetch(absolute("/api/cms"),{
+      method:"POST",headers:{cookie,"Content-Type":"application/json"},body:JSON.stringify({published:true,...payload}),
+    });
+  }
+  const ids = [];
+  async function publish(payload) {
+    const response = await create(payload);
+    assert.equal(response.status,201);
+    const {item} = await response.json();
+    ids.push(item.id);
+  }
+  const key = randomUUID();
+  const department = {kind:"department",slug:`audit-department-${key}`,title:"Audit department",description:"Isolated publication check",body:"Department routine fixture."};
+  try {
+    assert.equal((await create({...department,meta:{section:"academics",classRoutine:'[["Monday","09:00"]]'}})).status,400);
+    await publish({...department,meta:{section:"academics",classRoutine:'[["Monday","09:00","Systems workshop"]]'}});
+    const routine = await html(`/departments/${department.slug}/class-routine`);
+    assert.match(routine,/<caption>Class routine<\/caption>/);
+    assert.match(routine,/<td>Systems workshop<\/td>/);
+    assert.doesNotMatch(routine,/<caption>Illustrative schedule<\/caption>/);
+    assert.match(await html(`/departments/${department.slug}/examination-routine`),/No schedule has been published for this department/);
+
+    const date = new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Dhaka"}).format(new Date());
+    for (let index=1;index<=4;index++) {
+      await publish({kind:"event",slug:`audit-event-${key}-${index}`,title:`000 Audit event ${index}`,description:"Isolated homepage fixture",body:"Homepage schedule fixture.",
+        meta:{section:"events",date,...(index===4 && {featured:"true"})}});
+    }
+    const homepage = await html("/");
+    const events = [...homepage.matchAll(/<a[^>]*class="event-row"[^>]*href="([^"]+)"/g)].map(match=>match[1]);
+    assert.equal(events.length,3);
+    assert.ok(events.includes(`/explore/events/audit-event-${key}-1`));
+    assert.ok(events.includes(`/explore/events/audit-event-${key}-2`));
+    assert.ok(events.includes(`/explore/events/audit-event-${key}-4`));
+  } finally {
+    for (const id of ids) await fetch(absolute(`/api/cms/${id}`),{method:"DELETE",headers:{cookie}});
+  }
+});
+
 test("Certificate verification returns public status without holder information", async () => {
   async function verify(reference, status=200) {
     const response=await fetch(absolute("/api/certificates/verify"),{

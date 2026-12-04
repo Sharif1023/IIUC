@@ -48,6 +48,12 @@ The application change, audit entry and associated notifications commit together
 | Configuration | University and website settings, nested navigation entries and ordered homepage sections persist independently of private identity settings |
 | ERP foundations | Existing admissions and notifications share the user and catalog records. New linked tables provide enrollment, attendance, exams and results, fees and scholarships, financial transactions, payroll, library circulation, inventory, hostel, transport, research participation and approvals |
 
+Migration 8 tracks catalog ownership of projected courses, curricula and curriculum links. Republishing a study plan refreshes its managed course details and membership. Independent records retain their values. Removing a managed link preserves the master course and any records that reference it.
+
+## Staged Phase 4 relations
+
+The startup migration chain currently ends at version 8. Migration 9 extends the catalog, semesters and sections with academic periods, batches, prerequisites and classrooms. Migration 10 links admissions cases and private documents to existing applications and adds program, batch, semester and admission references to students. Migration 11 adds session-level attendance and history while retaining the legacy attendance table and its primary key. Migration 12 reuses `students`, `enrollments` and `administrative_approvals` for profiles, official records, grades and support requests. The additive upgrade to version 12 passed on isolated embedded and standalone PostgreSQL databases.
+
 ## Later operational workflows
 
 | Domain | Workflow scope | Dependency |

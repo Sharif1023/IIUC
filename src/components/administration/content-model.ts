@@ -42,7 +42,8 @@ export const presets: Preset[] = [
   {label:"Homepage editorial",kind:"article",section:"about",meta:{homepage:"true"}},
   {label:"Faculty",kind:"faculty",section:"academics"}, {label:"Department",kind:"department",section:"academics"},
   {label:"Program",kind:"program",section:"academics"}, {label:"Faculty or staff profile",kind:"person",section:"academics"},
-  {label:"Leadership profile",kind:"article",section:"leadership"}, {label:"Administrative division",kind:"article",section:"administration"},
+  {label:"Leadership profile",kind:"profile",section:"leadership"},
+  {label:"Administrative division",kind:"article",section:"administration",meta:{category:"Divisions"}},
   {label:"Admission information",kind:"article",section:"admissions"}, {label:"Fees",kind:"article",section:"admissions",meta:{category:"Fees"}},
   {label:"Scholarships",kind:"article",section:"admissions",meta:{category:"Scholarships"}},
   {label:"News",kind:"news",section:"news"}, {label:"Notice",kind:"notice",section:"notices"}, {label:"Event",kind:"event",section:"events"},
@@ -52,9 +53,10 @@ export const presets: Preset[] = [
   {label:"Journal",kind:"research",section:"research",meta:{category:"Academic Journals"}},
   {label:"Conference",kind:"research",section:"research",meta:{category:"International Conferences"}},
   {label:"Quality assurance",kind:"article",section:"iqac"}, {label:"Library content",kind:"article",section:"library"},
-  {label:"Gallery",kind:"gallery",section:"galleries"}, {label:"Video",kind:"article",section:"galleries"},
+  {label:"Gallery",kind:"gallery",section:"galleries",meta:{category:"Photo Gallery"}}, {label:"Video",kind:"article",section:"galleries"},
   {label:"Document",kind:"article",section:"services"}, {label:"Career",kind:"vacancy",section:"careers"},
   {label:"Transport",kind:"article",section:"transport"}, {label:"Contact information",kind:"article",section:"contact"},
+  {label:"Office directory entry",kind:"office",section:"contact"},
 ];
 
 type MetadataField = [key: string, label: string, type?: string];
@@ -64,7 +66,10 @@ export const commonFields: MetadataField[] = [
 ];
 const academicFields: Record<string,MetadataField[]> = {
   faculty: [["department","Department references"],["contact","Contact details"]],
-  department: [["facultySlug","Faculty slug"],["contact","Contact details"]],
+  department: [["facultySlug","Faculty slug"],["contact","Contact details"],
+    ["classRoutine","Class routine (JSON rows of period, slot, activity)","textarea"],
+    ["examinationRoutine","Examination routine (JSON rows of period, slot, activity)","textarea"],
+    ["academicCalendar","Academic calendar (JSON rows of period, slot, activity)","textarea"]],
   program: [["faculty","Faculty"],["department","Department slug"],["level","Academic level"],["award","Award"],["duration","Duration"],["credits","Credits"],["delivery","Delivery"],["coordinator","Coordinator"]],
   person: [["designation","Designation"],["department","Department slug"],["researchInterests","Research interests","textarea"],["teachingInterests","Teaching interests","textarea"],["orcid","ORCID URL"]],
 };

@@ -2,9 +2,18 @@
 
 **Integrated University Website and Enterprise Resource Planning System**
 
-**Phase 3 follow-up verification in progress · 4 December 2026**
+**Phase 4 implementation in progress · 4 December 2026**
 
-The Phase 1 and Phase 2 demo release results below describe the earlier baseline. Their separate comprehensive audit remains open.
+The Phase 1–3 regression results below describe the tested baseline. Their separate comprehensive audit identified open scope and integration findings. Live institutional email remains a deployment check.
+
+## Phase 4 progress
+
+- Admission submission notifications now follow active accounts with the current review permission. The isolated identity suite verified both granting and revoking reviewer access.
+- Academic catalog and timetable services support academic periods, courses, prerequisites, curriculum approvals, sections, classrooms and role-scoped timetables. Isolated checks covered timetable conflicts and legacy catalog preservation.
+- Course registration and attendance have role-scoped API and portal code. An isolated attendance migration test verified that legacy daily marks and new session-level marks can coexist. A production-build test with disposable data verified instructor scope, two sessions on one day, approval, short-attendance alerts and a correction with recorded history. Student records, teaching resources and academic requests also have staged API and portal code.
+- The additive migrations through version 12 are now available. An isolated embedded database upgrade preserved a signed-in applicant and draft, then exercised registration limits, course conflicts, teaching, student records and assessed-mark correction. An isolated standalone PostgreSQL upgrade preserved 276 catalog records and passed 21 regression checks.
+- The automatic approval review rejected changing the shared startup migration path. Startup still applies migrations 1–8 and portal services check migration availability before exposing the new workflows. Applicant SMS verification awaits approval of a specific institutional destination. See the [Phase 4 checklist](IMPLEMENTATION_CHECKLIST.md#phase-4-core-university-erp).
+- Phase 1–3 regression suites passed on the Phase 4 development build, including the crawl of 567 public URLs and 23 linked assets, the 105 page and viewport browser checks, and strict identity. Phase 4 schema and timetable tests and the baseline migration-guard test passed.
 
 The repository started empty. The foundation uses Next.js, TypeScript, Node.js, PostgreSQL and Drizzle as a modular monolith. Alderwick University and its seed publications are editable demonstration material. Directory statistics count currently published records.
 
@@ -51,8 +60,9 @@ The portal login page supplies labeled sample identities for all ten roles when 
 
 - Additive migrations preserve original account IDs, sessions, publication slugs and application records. Institutional and academic relations reference the existing catalog. The ERP schema prepares enrollment, attendance, examinations, results, finance, staffing, library, inventory, hostel and transport data for later business workflows.
 - The console uses persisted database metrics and server-enforced permission checks. The public settings response excludes internal mail and notification controls.
-- Account protection includes password resets, configured email verification, account suspension, login history and optional authenticator MFA. An HTTPS mail adapter and an encryption key are deployment settings. See `.env.example`.
+- Account protection includes password resets, configured email verification, account suspension, login history and optional authenticator MFA. Applicant workspace access follows current role assignments and applications remain scoped to their owner. Required verification pauses new registration when the server has no delivery method configured. See [.env.example](.env.example) for mail and authenticator settings.
 - The editorial workflow retains revision authors, review decisions and publication history. Scheduled releases and expiries take effect on the first affected read. Managed files become publicly accessible through a published revision or an explicit public branding or homepage reference.
+- Site administrators can create, reorder, edit, hide and delete custom homepage sections. Faculty, department, program and people pages render published CMS rich text. Migration 8 reconciles catalog-managed course details and curriculum links while preserving independently maintained records.
 
 ## Phase 2 content and publishing
 
@@ -64,13 +74,13 @@ The Phase 3 CMS edits the same public records through content templates, structu
 
 ### Phase 3 release
 
-The results below record the previous release build. A follow-up review found gaps in homepage section creation and deletion, applicant role changes, rich formatting on academic pages and normalized study-plan updates. The release checks are being repeated against the fixes. Live institutional email remains a deployment check.
-
 - ESLint, TypeScript and the optimized Next.js production build passed.
-- Ten administration, CMS and media checks passed on the embedded PostgreSQL upgrade, a fresh standalone PostgreSQL 19 database and a standalone PostgreSQL 19 upgrade from Phase 2. All seven migrations applied. The upgrade preserved prior IDs, a legacy session and password, published and draft visibility, newsletter subscribers and certificates.
-- Four strict identity API checks passed for verification, one-time reset and session revocation, account provisioning and suspension, and the authenticator challenge and replay. Chromium verified registration, email confirmation and password reset at a 390 px mobile viewport. Tests used an isolated demo delivery adapter. Institutional email delivery requires the HTTPS mail configuration and a deployment check.
+- Twelve administration, CMS and media checks passed on the embedded PostgreSQL upgrade, a fresh standalone PostgreSQL 19 database and a standalone PostgreSQL 19 upgrade. All eight migrations applied. The standalone upgrade preserved the original student session. The study-plan regression also verified that stale catalog links were removed and independent records survived.
+- Identity API and mobile Chromium checks passed for registration, verification, one-time reset, session revocation, applicant role reassignment, account provisioning and suspension, and authenticator challenges. The mobile checks used the embedded demo delivery adapter.
+- A separate HTTPS test receiver accepted verification and reset requests and confirmed both resulting links worked. The test verified the configured sender, trusted public origin and bearer authentication. Live institutional provider acceptance and inbox delivery remain deployment checks.
+- The standalone dashboard checks verified posted BDT credit and debit totals and excluded pending and non-BDT transactions.
 - Five legacy smoke checks, four backend regression checks and four public test groups passed. The public crawler checked 566 page URLs and 23 linked assets.
-- Chromium passed the public and portal audit over 105 page and viewport combinations. Two administration journeys verified access control, mobile navigation, settings updates on the public site, editorial review, publishing and media.
+- Chromium passed the public and portal audit over 105 page and viewport combinations. Two administration journeys verified access control, mobile navigation, settings changes, custom homepage section creation and deletion on the public site, editorial review, publishing and media.
 
 ### Phase 2 release
 
@@ -91,11 +101,14 @@ The results below record the previous release build. A follow-up review found ga
 - Run `npm run test:public` against a running app to verify published URLs and public services. With `ALLOW_DEMO_SMOKE=1`, it also writes a sample recruitment application.
 - Run `npm run test:phase3`, `npm run test:browser`, and `node --test tests/administration-browser.mjs` with `ALLOW_DEMO_SMOKE=1`. For the backend checks, run `node --experimental-strip-types --test tests/backend-audit.mjs`.
 - Use a separate embedded demo instance for strict identity tests. Set `DEMO_ACCOUNTS=true`, `AUTH_DEMO_DELIVERY=true`, `AUTH_REQUIRE_EMAIL_VERIFICATION=true` and a fresh `AUTH_MFA_KEY`. On the test runner set `ALLOW_PHASE3_IDENTITY_TESTS=1` and point `TEST_BASE_URL` at that server. Run `node --test tests/phase3-identity.mjs tests/phase3-identity-browser.mjs`.
+- Run `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/phase3-academic-projection.mjs` for the study-plan migration test. After building, set `ALLOW_PHASE3_MAIL_TESTS=1` and run `node --test tests/phase3-mail.mjs` for the HTTPS webhook test. The test uses a disposable database and loopback receiver. Set `QA_OPENSSL_PATH` if OpenSSL is outside your `PATH`.
+- Run `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/phase4-academic.mjs tests/phase4-learning-migration.mjs` for the staged Phase 4 schema and timetable tests. After building, set `ALLOW_PHASE4_ATTENDANCE_TESTS=1` and run `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/phase4-attendance.mjs`. The attendance test creates its own disposable database. Set `ALLOW_PHASE4_LEARNING_GUARDS=1` and run `node --test tests/phase4-learning-guards.mjs` against an isolated baseline server to verify migration guards.
+- After building, set `ALLOW_PHASE4_INTEGRATION_TESTS=1` and run `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/phase4-integrated.mjs` for the isolated Phase 4 upgrade and workflow tests. Set `ALLOW_PHASE4_BROWSER_TESTS=1` for the mobile student and teaching portal checks.
 
 ## Scope and handover
 
 Public content, program metadata, application decisions, display names, notification read states and subscriptions persist in the database. Public interface copy and the initial visual presentation are maintained in source. Editors can add translated body text. If a Bengali body is missing, the public detail page displays the English text. The ERP workspace currently uses English.
 
-Student registration for classes, mark entry, result publication, fee payment, HR, payroll and circulation are planned specialist modules. Newsletter delivery, production identity integration and real institutional data onboarding are future integrations. The film and virtual tour use illustrative campus imagery.
+Phase 4 course registration, mark entry and released results have staged code. Institutional fee payment, HR, payroll and circulation remain planned work. Newsletter delivery, production identity integration and institutional data onboarding are deployment or integration work. The film and virtual tour use illustrative campus imagery.
 
 The [checklist](IMPLEMENTATION_CHECKLIST.md), [architecture](SYSTEM_ARCHITECTURE.md), [sitemap](COMPLETE_SITEMAP.md), [module inventory](MODULE_SPECIFICATION.md), [database design](DATABASE_DESIGN.md), [role matrix](USER_ROLES_AND_PERMISSIONS.md) and [roadmap](DEVELOPMENT_ROADMAP.md) describe the implementation and later work.

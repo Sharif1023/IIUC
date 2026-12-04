@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { asc, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import type { User } from "./auth";
 import { database } from "./db";
 import { legacyIdentityRoles } from "./identity-policy";
@@ -28,7 +28,8 @@ export async function adminUsers(query:string,page:number) {
       .orderBy(asc(users.name),asc(users.id)).limit(100).offset((page-1)*100),
     db.select({count:count()}).from(users).where(conditions),
   ]);
-  const assignments=rows.length ? await db.select().from(identityUserRoles) : [];
+  const assignments=rows.length ? await db.select().from(identityUserRoles)
+    .where(inArray(identityUserRoles.userId,rows.map(user=>user.id))) : [];
   return {items:rows.map(entry=>accountSummary(entry,assignments.filter(grant=>grant.userId===entry.id).map(grant=>grant.roleCode))),total:total.count,page};
 }
 
@@ -55,6 +56,12 @@ async function validateAssignments(tx:IdentityTransaction,codes:string[]) {
 async function assignRoles(tx:IdentityTransaction,userId:string,codes:string[],actorId:string) {
   await tx.delete(identityUserRoles).where(eq(identityUserRoles.userId,userId));
   await tx.insert(identityUserRoles).values(codes.map(roleCode=>({userId,roleCode,assignedBy:actorId})));
+  if (codes.includes("student")) {
+    await tx.execute(sql`INSERT INTO students(user_id) VALUES (${userId}) ON CONFLICT DO NOTHING`);
+  }
+  if (codes.some(code=>code!=="student"&&code!=="applicant")) {
+    await tx.execute(sql`INSERT INTO employees(user_id) VALUES (${userId}) ON CONFLICT DO NOTHING`);
+  }
 }
 
 export async function createAdminUser(actor:User,body:Record<string,unknown>) {
@@ -70,10 +77,6 @@ export async function createAdminUser(actor:User,body:Record<string,unknown>) {
     const [record]=await tx.insert(users).values({id,name,email,passwordHash,role}).returning();
     await establishIdentity(tx,id,role,null);
     await assignRoles(tx,id,codes,actor.id);
-    if (codes.includes("student")) await tx.execute(sql`INSERT INTO students(user_id) VALUES (${id}) ON CONFLICT DO NOTHING`);
-    if (codes.some(code=>code!=="student"&&code!=="applicant")) {
-      await tx.execute(sql`INSERT INTO employees(user_id) VALUES (${id}) ON CONFLICT DO NOTHING`);
-    }
     await tx.insert(audit).values({id:randomUUID(),actorId:actor.id,action:"identity.user-create",resourceId:id});
     return accountSummary({...record,status:"active"},codes);
   });

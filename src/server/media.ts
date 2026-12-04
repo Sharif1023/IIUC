@@ -67,7 +67,7 @@ function uploadName(value:string) {
   return cleaned && cleaned.isWellFormed() ? cleaned : "University file";
 }
 
-async function validatedFile(form:FormData):Promise<UploadData> {
+export async function validatedFile(form:FormData):Promise<UploadData> {
   const files = form.getAll("file");
   const file = files[0];
   if (files.length !== 1 || !(file instanceof File) || file.size === 0) throw new HttpError(400,"Choose one nonempty file.");

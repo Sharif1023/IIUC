@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import { presets } from "../src/components/administration/content-model.ts";
 import { migrations } from "../src/server/migrations.ts";
 import { contentMigration } from "../src/server/migration-content.ts";
 import { curriculumProjectionMigration, homepageCopyMigration, institutionMigration } from "../src/server/migration-institution.ts";
@@ -53,6 +54,17 @@ test("Curriculum migration reconciles catalog rows and preserves independent edu
     assert.deepEqual(await membership(1),[{course_code:"MANUAL-1",term:"Manual term"}]);
     assert.deepEqual(await membership(2),[{course_code:"ERP-200",term:"Official term"}]);
     assert.deepEqual(await details("ERP-200"),{title:"Former member",credits:"2.0"});
+
+    const leadershipId=randomUUID(), divisionId=randomUUID();
+    for (const [recordId,label,slug] of [[leadershipId,"Leadership profile","test-leadership"],[divisionId,"Administrative division","test-division"]]) {
+      const preset=presets.find(entry=>entry.label===label);
+      assert.ok(preset);
+      await db.query(`INSERT INTO content_items(id,slug,kind,title,description,body,meta,published)
+        VALUES ($1,$2,$3,$4,'Sample description','Sample body',$5,true)`,
+        [recordId,slug,preset.kind,label,JSON.stringify({section:preset.section,...preset.meta})]);
+    }
+    assert.deepEqual((await db.query("SELECT id FROM leadership WHERE id=$1",[leadershipId])).rows,[{id:leadershipId}]);
+    assert.deepEqual((await db.query("SELECT id FROM administrative_divisions WHERE id=$1",[divisionId])).rows,[{id:divisionId}]);
   } finally {
     await db.close();
   }

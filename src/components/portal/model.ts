@@ -5,7 +5,9 @@ export const roleNames = {
 } as const;
 
 export type Role = keyof typeof roleNames;
-export type View = "login" | "dashboard" | "applications" | "review" | "content" | "profile" | "notifications" | "modules";
+export type View = "login" | "dashboard" | "applications" | "review" | "content" | "profile" | "notifications" | "modules"
+  | "academics" | "course-registration" | "attendance" | "student-records" | "students" | "academic-office" | "student-requests" | "teaching" | "learning";
+export type ErpAvailability = {academics:boolean;admissions:boolean;registration:boolean;attendance:boolean;records:boolean};
 export type User = {
   id:string; name:string; email:string; role:Role; permissions?:string[];
   roles:string[]; emailVerified?:boolean; mfaEnabled?:boolean; mfaAvailable?:boolean;
@@ -26,6 +28,9 @@ export type SearchResult = { id: string; title: string; description: string; hre
 export const viewTitles: Record<View, string> = {
   login: "Sign in", dashboard: "Overview", applications: "My applications", review: "Application review",
   content: "Website content", profile: "My profile", notifications: "Notifications", modules: "Module directory",
+  academics:"Academic management","course-registration":"Course registration",attendance:"Attendance",
+  "student-records":"Student records",students:"Student directory","academic-office":"Academic office","student-requests":"University requests",
+  teaching:"Teaching workspace",learning:"Course materials",
 };
 export function isView(value: string): value is View {
   return Object.prototype.hasOwnProperty.call(viewTitles, value);
@@ -33,10 +38,20 @@ export function isView(value: string): value is View {
 export function isRole(value: string): value is Role {
   return Object.prototype.hasOwnProperty.call(roleNames, value);
 }
-export function canOpen(view: View, {role,roles,permissions}:User) {
+export function canOpen(view: View, {role,roles,permissions}:User,features?:ErpAvailability) {
+  const permits=(...keys:string[])=>Boolean(permissions?.some(permission=>keys.includes(permission)));
+  const office=permits("academic.manage","academic.faculty","academic.department");
   if (view === "applications") return roles.includes("applicant");
   if (view === "review") return canDecideAdmissions(role,permissions)||Boolean(permissions?.includes("admissions.read"));
   if (view === "content") return role === "superadmin";
+  if (view==="academics") return Boolean(features?.academics && (office||permits("teaching.manage","student.self")));
+  if (view==="course-registration") return Boolean(features?.registration && permits("academic.manage","student.self"));
+  if (view==="attendance") return Boolean(features?.attendance && (office||permits("teaching.manage","student.self")));
+  if (view==="students" || view==="academic-office") return Boolean(features?.records && office);
+  if (view==="student-records") return Boolean(features?.records && roles.includes("student") && permits("student.self"));
+  if (view==="learning") return Boolean(features?.records && roles.includes("student") && permits("student.self"));
+  if (view==="teaching") return Boolean(features?.records && permits("teaching.manage","academic.manage"));
+  if (view==="student-requests") return Boolean(features?.records && (office||roles.includes("student")||roles.includes("applicant")));
   return true;
 }
 export function canDecideAdmissions(role:Role,permissions?:readonly string[]) {

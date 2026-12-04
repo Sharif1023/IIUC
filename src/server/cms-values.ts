@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { isCalendarDate } from "@/content/public-archives";
-import { mediaReference, publicImagePath, type PublicationSeo, type RichTextBlock } from "@/content/editorial";
+import { departmentScheduleFields, parseDepartmentSchedule } from "@/content/department-schedule";
+import { galleryImageLimit, mediaReference, publicImagePath, readGalleryImages, type PublicationSeo, type RichTextBlock } from "@/content/editorial";
 import { isSection } from "@/components/explore/sections";
 import type { database } from "./db";
 import { field, HttpError, uuid } from "./http";
@@ -43,6 +44,9 @@ function metadata(input: unknown): Record<string, string> {
   if (!isSection(meta.section)) throw new HttpError(400, "Select an existing public website section.");
   if (meta.image && !publicImagePath(meta.image)) throw new HttpError(400, "Select a local website image or a media library image.");
   if (meta.date && !isCalendarDate(meta.date)) throw new HttpError(400, "Use an ISO calendar date.");
+  if (Object.values(departmentScheduleFields).some(field => meta[field] !== undefined && parseDepartmentSchedule(meta[field]) === null)) {
+    throw new HttpError(400,"A department schedule accepts up to 40 JSON rows with a period, slot and activity in each row.");
+  }
   if (meta.videoMediaId) uuid(meta.videoMediaId);
   if (meta.downloads) {
     try {
@@ -55,6 +59,11 @@ function metadata(input: unknown): Record<string, string> {
       if (error instanceof HttpError) throw error;
       throw new HttpError(400, "Provide valid linked downloads.");
     }
+  }
+  if (meta.galleryImages!==undefined) {
+    const images=readGalleryImages(meta.galleryImages);
+    if (!images) throw new HttpError(400, `Use at most ${galleryImageLimit} distinct local or library images with alternative text.`);
+    meta.galleryImages=JSON.stringify(images);
   }
   return meta;
 }
@@ -104,6 +113,10 @@ export async function attachRevisionMedia(tx: CmsTransaction, contentId: string,
   const uses: MediaUse[] = [];
   const image = mediaReference(meta.image);
   if (image) uses.push({id:image, type:"image"});
+  for (const image of readGalleryImages(meta.galleryImages)||[]) {
+    const id=mediaReference(image.src);
+    if (id) uses.push({id,type:"image"});
+  }
   if (meta.videoMediaId) uses.push({id:meta.videoMediaId.toLowerCase(), type:"video"});
   if (meta.downloads) {
     const docs = JSON.parse(meta.downloads) as {href:string}[];

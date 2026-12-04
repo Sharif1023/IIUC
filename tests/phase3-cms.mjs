@@ -127,6 +127,55 @@ test("Editorial review, revision isolation, scheduling, expiry and media",{
     await expect(404,imagePath);
   });
 
+  await t.test("Album revisions protect unpublished photos and render their own ordered images",async ()=>{
+    const slug="cms-album-"+id;
+    const images=[{src:"/api/"+imagePath,alt:"Album rehearsal courtyard",altBn:"প্রাঙ্গণ"},
+      {src:"/images/library.webp",alt:"Album rehearsal library"}];
+    const album={...article(slug),kind:"gallery",meta:{section:"galleries",galleryImages:JSON.stringify(images)}};
+    await expect(400,"cms",post({...album,meta:{...album.meta,galleryImages:JSON.stringify([...images,images[0]])}},editor));
+    const [document]=JSON.parse(draft.meta.downloads);
+    await expect(400,"cms",post({...album,meta:{...album.meta,galleryImages:JSON.stringify([{src:document.href,alt:"Not a photo"}])}},editor));
+    const {result:{item}}=await expect(201,"cms",post(album,editor));
+    try {
+      await expect(404,imagePath);
+      await expect(404,"content/"+slug);
+      await expect(200,"cms/"+item.id+"/workflow",post({action:"submit"},editor));
+      await expect(200,"cms/"+item.id+"/workflow",post({action:"approve"},admin));
+      await expect(200,"cms/"+item.id+"/workflow",post({action:"publish"},admin));
+      const published=(await expect(200,"content/"+slug)).result.item;
+      assert.deepEqual(JSON.parse(published.meta.galleryImages),images);
+      await expect(200,imagePath);
+      const response=await fetch(new URL("/explore/galleries/"+slug,base));
+      assert.equal(response.status,200);
+      const html=await response.text();
+      assert.match(html,/<img[^>]+alt="Album rehearsal courtyard"/);
+      assert.match(html,/aria-label="Next photo"/);
+    } finally {
+      await expect(200,"cms/"+item.id,{method:"DELETE",cookie:admin});
+    }
+    await expect(404,imagePath);
+  });
+
+  await t.test("The dashboard applies due notice releases and expiries before counting publications",async ()=>{
+    const publishedCount=async ()=>(await expect(200,"administration/dashboard",{cookie:admin})).result.metrics.publishedNotices;
+    const before=await publishedCount();
+    const {result:{item}}=await expect(201,"cms",post({
+      ...article("dashboard-notice-"+id),kind:"notice",meta:{section:"notices"},
+    },editor));
+    try {
+      await expect(200,"cms/"+item.id+"/workflow",post({action:"submit"},editor));
+      await expect(200,"cms/"+item.id+"/workflow",post({action:"approve"},admin));
+      const at=Date.now()+1200, expiry=at+1800;
+      await expect(200,"cms/"+item.id+"/workflow",post({action:"schedule",scheduledAt:new Date(at).toISOString(),expiresAt:new Date(expiry).toISOString()},admin));
+      await delay(Math.max(0,at-Date.now()+100));
+      assert.equal(await publishedCount(),before+1);
+      await delay(Math.max(0,expiry-Date.now()+100));
+      assert.equal(await publishedCount(),before);
+    } finally {
+      await expect(200,"cms/"+item.id,{method:"DELETE",cookie:admin});
+    }
+  });
+
   await t.test("Bulk actions validate and move the selection together",async ()=>{
     const first=(await expect(201,"cms",post(article("cms-bulk-one-"+id),editor))).result.item;
     const second=(await expect(201,"cms",post(article("cms-bulk-two-"+id),editor))).result.item;
